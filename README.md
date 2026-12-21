@@ -54,6 +54,7 @@ Codeflow is a contract-first multi-agent orchestration repository. Plan a task, 
 
 Clone the repository, then follow the [orchestrator guide](apps/orchestrator/README.md)
 for the backend or the [documentation index](docs/README.md) for another component.
+Machine-readable proof ledgers now stay in repo-owned machine paths, while the public reading path stays on the use-cases page ([docs/use-cases](docs/use-cases/index.html)) instead of raw ledger files or `docs/README.md`.
 
 ```bash
 git clone https://github.com/xiaojiou176-open/codeflow.git
