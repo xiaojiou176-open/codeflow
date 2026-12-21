@@ -84,6 +84,12 @@ is_excluded_from_major() {
     docs/*|*.md)
       return 0
       ;;
+    scripts/check_repo_hygiene.sh|scripts/render_docs.py|scripts/hooks/doc_sync_gate.sh|scripts/hooks/doc_drift_gate.sh)
+      return 0
+      ;;
+    configs/repo_positioning.json|configs/root_allowlist.json|configs/doc_drift_map.json|configs/docs_render_manifest.json|configs/docs_nav_registry.json|configs/generated_fragments/*)
+      return 0
+      ;;
     *)
       return 1
       ;;
@@ -127,13 +133,16 @@ has_claude=0
 has_readme=0
 has_changelog=0
 has_docs_core=0
+if [[ -f "CLAUDE.md" && "$(tr -d '\r\n' < CLAUDE.md)" == "@AGENTS.md" ]]; then
+  has_claude=1
+fi
 while IFS= read -r file; do
   [[ -z "$file" ]] && continue
   [[ "$file" == "AGENTS.md" ]] && has_agents=1
   [[ "$file" == "CLAUDE.md" ]] && has_claude=1
   [[ "$file" == "README.md" ]] && has_readme=1
   [[ "$file" == "CHANGELOG.md" ]] && has_changelog=1
-  [[ "$file" == docs/*.md || "$file" == docs/**/*.md ]] && has_docs_core=1
+  [[ "$file" == docs/*.md || "$file" == docs/**/*.md || "$file" == docs/*.html || "$file" == docs/**/*.html ]] && has_docs_core=1
 done <<< "$staged_files"
 
 if [[ $has_agents -eq 1 && $has_claude -eq 1 && $has_readme -eq 1 && $has_changelog -eq 1 && $has_docs_core -eq 1 ]]; then
@@ -156,7 +165,7 @@ if [[ $has_agents -eq 0 ]]; then
   echo "  - AGENTS.md" >&2
 fi
 if [[ $has_claude -eq 0 ]]; then
-  echo "  - CLAUDE.md" >&2
+  echo "  - CLAUDE.md (or keep CLAUDE.md as the immutable '@AGENTS.md' pointer)" >&2
 fi
 if [[ $has_readme -eq 0 ]]; then
   echo "  - README.md" >&2
@@ -165,14 +174,14 @@ if [[ $has_changelog -eq 0 ]]; then
   echo "  - CHANGELOG.md" >&2
 fi
 if [[ $has_docs_core -eq 0 ]]; then
-  echo "  - docs/<relevant-doc>.md" >&2
+  echo "  - docs/<relevant-doc>" >&2
 fi
 echo "" >&2
 echo "Suggested flow:" >&2
-echo "1) Update AGENTS.md / CLAUDE.md (AI navigation layer)" >&2
+echo "1) Update AGENTS.md (canonical AI navigation layer; keep CLAUDE.md as '@AGENTS.md')" >&2
 echo "2) Update README.md (entrypoints / flows / commands stay aligned)" >&2
 echo "3) Update CHANGELOG.md (record documentation-impacting changes)" >&2
 echo "4) Update the relevant file under docs/" >&2
-echo "5) git add AGENTS.md CLAUDE.md README.md CHANGELOG.md docs/<relevant-doc>.md" >&2
+echo "5) git add AGENTS.md README.md CHANGELOG.md docs/<relevant-doc>" >&2
 echo "6) Commit again" >&2
 exit 1

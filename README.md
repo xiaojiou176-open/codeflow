@@ -35,7 +35,7 @@ Codeflow is the orchestrator for long-haul AI coding tasks. Hand it a spec, walk
 └──────────────────────────────────────┘
 ```
 
-> Long-running coding-agent orchestrator. Plan, run, replay, deliver.
+Codeflow is a contract-first multi-agent orchestration repository. Plan a task, run it, then replay the evidence.
 
 ## What You Get
 
@@ -50,17 +50,16 @@ Codeflow is the orchestrator for long-haul AI coding tasks. Hand it a spec, walk
 > [!IMPORTANT]
 > Local-first by default. No silent telemetry. No cloud round-trip. Your data stays on your machine until you explicitly ship it somewhere.
 
-## Install
+## Quickstart
+
+Clone the repository, then follow the [orchestrator guide](apps/orchestrator/README.md)
+for the backend or the [documentation index](docs/README.md) for another component.
+Machine-readable proof ledgers now stay in repo-owned machine paths, while the public reading path stays on the use-cases page ([docs/use-cases](docs/use-cases/index.html)) instead of raw ledger files or `docs/README.md`.
 
 ```bash
 git clone https://github.com/xiaojiou176-open/codeflow.git
-cd Codeflow
-# follow the per-stack quickstart in INSTALL.md or docs/
+cd codeflow
 ```
-
-Three commands. No `curl | sh`. No login. Read what you run.
-
-Install break? Open your favorite agent and say *"Read AGENTS.md and bootstrap Codeflow for me."* Agent fix own brain. Long version: [`docs/`](./docs/).
 
 ## How It Work
 
@@ -108,6 +107,12 @@ If Codeflow saves you a click, an hour, or a headache — star costs zero. Fair 
 - **[BrewMe](https://github.com/xiaojiou176-open/BrewMe)** — wake up, news already brewed
 - **[proofyard](https://github.com/xiaojiou176-open/proofyard)** — every claim ships with its receipt
 
+## Public Collaboration Files
+
+- [Contributing](CONTRIBUTING.md): change and review guidelines.
+- [Security](SECURITY.md): how to report a sensitive issue privately.
+- [Support](SUPPORT.md): where to ask for help.
+
 ## License
 
-MIT — small print, big freedom.
+Codeflow uses the [MIT License](LICENSE).

@@ -139,8 +139,8 @@ rules.extend(
                 "scripts/test_smell_gate.sh",
                 "scripts/hooks/*.sh",
             ],
-            required_globs=["scripts/README.md", "docs/README.md"],
-            required_desc="scripts/README.md or docs/README.md",
+            required_globs=["AGENTS.md", "scripts/README.md", "docs/README.md"],
+            required_desc="AGENTS.md or scripts/README.md or docs/README.md",
         )
     ]
 )
