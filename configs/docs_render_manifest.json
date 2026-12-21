@@ -66,6 +66,23 @@
         "generated_coverage_summary"
       ],
       "human_editable_regions": "none"
+    },
+    {
+      "output_path": "configs/generated_fragments/governance-context-summary.md",
+      "mode": "full_render",
+      "source_inputs": [
+        "scripts/render_docs.py",
+        "configs/ci_governance_policy.json",
+        "configs/generated_fragments/ci-topology-summary.md",
+        "configs/generated_fragments/current-run-evidence-summary.md",
+        "configs/generated_fragments/coverage-summary.md"
+      ],
+      "generator": "python3 scripts/render_docs.py",
+      "freshness_strategy": "existence_only",
+      "authoritative_for": [
+        "generated_governance_context_summary"
+      ],
+      "human_editable_regions": "none"
     }
   ]
 }

@@ -175,7 +175,7 @@ require_pattern "README.md" "## Public Collaboration Files"
 require_pattern "docs/index.html" "Codeflow"
 require_pattern "AGENTS.md" "## Canonical Read Order"
 require_pattern "AGENTS.md" "## Key Commands"
-require_pattern "CLAUDE.md" "## Read First"
+require_pattern "CLAUDE.md" "@AGENTS.md"
 
 check_no_matches "root logs directory must not contain bare files (archive them under runtime/error/e2e/access/ci)" \
   find "$ROOT_DIR/logs" -maxdepth 1 -type f 2>/dev/null
