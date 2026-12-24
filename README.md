@@ -83,15 +83,15 @@ Codeflow lives in the **open family**: three open platforms. local-first, source
 
 | Repo | What |
 |---|---|
-| [**OpenCampus**](https://github.com/xiaojiou176-open/OpenCampus) | Canvas + Gradescope + EdStem on one calm desk |
+| [**CampusCopilot**](https://github.com/xiaojiou176-open/campus-copilot) | Canvas + Gradescope + EdStem on one calm desk |
 | [**Codeflow**](https://github.com/xiaojiou176-open/codeflow) *(you here)* | AI codes overnight, you ship in the morning |
-| [**OpenUIStudio**](https://github.com/xiaojiou176-open/OpenUIStudio) | brief in, React + shadcn out, proof attached |
+| [**ShadcnBrief**](https://github.com/xiaojiou176-open/shadcn-brief) | brief in, React + shadcn out, proof attached |
 
 Cross-family taste:
-[**BeamMe**](https://github.com/xiaojiou176-open/BeamMe) ·
+[**AgentExport**](https://github.com/xiaojiou176-open/agent-export) ·
 [**BrewMe**](https://github.com/xiaojiou176-open/BrewMe) ·
 [**Codeflow**](https://github.com/xiaojiou176-open/codeflow) ·
-[**proofyard**](https://github.com/xiaojiou176-open/proofyard).
+[**webaudit**](https://github.com/xiaojiou176-open/webaudit).
 
 ## Star This Repo
 
@@ -101,11 +101,11 @@ If Codeflow saves you a click, an hour, or a headache — star costs zero. Fair 
 
 ## Also by Yifeng[Terry] Yu
 
-- **[OpenCampus](https://github.com/xiaojiou176-open/OpenCampus)** — Canvas + Gradescope + EdStem on one calm desk
-- **[OpenUIStudio](https://github.com/xiaojiou176-open/OpenUIStudio)** — brief in, React + shadcn out, proof attached
-- **[BeamMe](https://github.com/xiaojiou176-open/BeamMe)** — beam your agent config to any planet
+- **[CampusCopilot](https://github.com/xiaojiou176-open/campus-copilot)** — Canvas + Gradescope + EdStem on one calm desk
+- **[ShadcnBrief](https://github.com/xiaojiou176-open/shadcn-brief)** — brief in, React + shadcn out, proof attached
+- **[AgentExport](https://github.com/xiaojiou176-open/agent-export)** — beam your agent config to any planet
 - **[BrewMe](https://github.com/xiaojiou176-open/BrewMe)** — wake up, news already brewed
-- **[proofyard](https://github.com/xiaojiou176-open/proofyard)** — every claim ships with its receipt
+- **[webaudit](https://github.com/xiaojiou176-open/webaudit)** — every claim ships with its receipt
 
 ## Public Collaboration Files
 
