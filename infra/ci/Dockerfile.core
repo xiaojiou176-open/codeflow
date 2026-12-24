@@ -14,6 +14,9 @@ ARG RUSTUP_SHA256_ARM64=9732d6c5e2a098d3521fca8145d826ae0aaa067ef2385ead08e6feac
 ARG CARGO_AUDIT_VERSION=0.22.1
 ARG CARGO_AUDIT_SHA256_AMD64=1890badd5f15831a9af4b074399fcd21e6f7c0fe42c84e9254cdffc9f813765c
 ARG CARGO_AUDIT_SHA256_ARM64=4c8df835ee484441bd2c8c6bcac28c4ce4b4058ba9e7477cb9e0012fe7769f66
+# Ubuntu drops superseded builds from the live archive, so exact pins only stay
+# installable against a dated snapshot. Bump this together with the pins below.
+ARG APT_SNAPSHOT=20261222T000000Z
 ARG APT_CURL_VERSION=8.5.0-2ubuntu10.17
 ARG APT_CA_CERTIFICATES_VERSION=20240203
 ARG APT_GIT_VERSION=1:2.43.0-1ubuntu7.5
@@ -28,7 +31,7 @@ ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive     COREPACK_ENABLE_DOWNLOAD_PROMPT=0     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright     PNPM_HOME=/usr/local/share/pnpm     CARGO_HOME=/usr/local/cargo     RUSTUP_HOME=/usr/local/rustup     PIP_DEFAULT_TIMEOUT=120     PIP_DISABLE_PIP_VERSION_CHECK=1     PIP_PROGRESS_BAR=off     PATH=/usr/local/share/pnpm:/usr/local/cargo/bin:$PATH
 
-RUN apt-get update     && apt-get install -y --no-install-recommends       build-essential=${APT_BUILD_ESSENTIAL_VERSION}       curl=${APT_CURL_VERSION}       ca-certificates=${APT_CA_CERTIFICATES_VERSION}       git=${APT_GIT_VERSION}       jq=${APT_JQ_VERSION}       pkg-config=${APT_PKG_CONFIG_VERSION}       xz-utils=${APT_XZ_UTILS_VERSION}       python3-venv=${APT_PYTHON3_VENV_VERSION}       ripgrep=${APT_RIPGREP_VERSION}       shellcheck=${APT_SHELLCHECK_VERSION}     && rm -rf /var/lib/apt/lists/*
+RUN apt-get update --snapshot "${APT_SNAPSHOT}"     && apt-get install -y --snapshot "${APT_SNAPSHOT}" --no-install-recommends       build-essential=${APT_BUILD_ESSENTIAL_VERSION}       curl=${APT_CURL_VERSION}       ca-certificates=${APT_CA_CERTIFICATES_VERSION}       git=${APT_GIT_VERSION}       jq=${APT_JQ_VERSION}       pkg-config=${APT_PKG_CONFIG_VERSION}       xz-utils=${APT_XZ_UTILS_VERSION}       python3-venv=${APT_PYTHON3_VENV_VERSION}       ripgrep=${APT_RIPGREP_VERSION}       shellcheck=${APT_SHELLCHECK_VERSION}     && rm -rf /var/lib/apt/lists/*
 
 RUN case "${TARGETARCH}" in       amd64)         node_arch="x64";         node_sha256="${NODE_SHA256_AMD64}";         ;;       arm64)         node_arch="arm64";         node_sha256="${NODE_SHA256_ARM64}";         ;;       *) echo "unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;;     esac     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"       -o /tmp/node.tar.xz     && echo "${node_sha256}  /tmp/node.tar.xz" | sha256sum -c -     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1     && rm -f /tmp/node.tar.xz
 
@@ -63,7 +66,7 @@ WORKDIR /workspace
 # - Python / Node / uv / Corepack / pnpm are available in-image.
 # - Node and pnpm are pinned to repo-owned exact versions.
 # - Playwright system deps come from the digest-pinned Playwright base image.
-# - Apt package versions are pinned explicitly and fail closed on drift.
+# - Apt package versions are pinned explicitly against a dated Ubuntu snapshot and fail closed on drift.
 # - External curl downloads are checksum-verified before install.
 # - Playwright browsers are baked into the image under /ms-playwright.
 # - Runtime commands mount the repo at /workspace via infra/ci/compose.yml.
