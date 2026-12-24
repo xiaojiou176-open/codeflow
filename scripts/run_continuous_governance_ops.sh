@@ -632,9 +632,13 @@ if [[ -f ".runtime-cache/codeflow/reports/ci/current_run/source_manifest.json" ]
     "python3 scripts/check_ci_current_run_sources.py --source-manifest .runtime-cache/codeflow/reports/ci/current_run/source_manifest.json --out-json \"$CURRENT_RUN_CONSISTENCY_JSON\" --out-markdown \"$CURRENT_RUN_CONSISTENCY_MD\""
 fi
 
-run_step "ci_governance_policy" "1" "python3 scripts/check_ci_governance_policy.py"
+run_step "ci_governance_policy" "1" "bash scripts/run_governance_py.sh scripts/check_ci_governance_policy.py"
 run_step "ci_supply_chain_policy" "1" "python3 scripts/check_ci_supply_chain_policy.py"
-run_step "ci_runner_drift" "1" "python3 scripts/check_ci_runner_drift.py --mode strict"
+# The baseline covers host tools (docker, sudo) that the core image does not ship,
+# so the workflow runs this check on the runner before entering the container.
+if [[ "${CODEFLOW_CI_CONTAINER:-0}" != "1" ]]; then
+  run_step "ci_runner_drift" "1" "python3 scripts/check_ci_runner_drift.py --mode strict"
+fi
 if [[ "$QUICK_MODE" != "1" ]]; then
   run_step "ci_disaster_drill" "1" "bash scripts/test_ci_disaster_drill.sh"
 fi
