@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
@@ -170,8 +171,12 @@ def _compute_tier(file_rel: str, text: str, aria_label: str, on_click: str) -> s
     return "P2"
 
 
-def _stable_id(surface: str, file_rel: str, line: int, tag: str, text: str, aria_label: str, on_click: str) -> str:
-    basis = f"{surface}|{file_rel}|{line}|{tag}|{text}|{aria_label}|{on_click}".encode("utf-8")
+def _stable_id(
+    surface: str, file_rel: str, tag: str, text: str, aria_label: str, on_click: str, occurrence: int
+) -> str:
+    # Never hash the line number: any edit above a control would orphan its
+    # annotation. Identical controls in one file are told apart by their order.
+    basis = f"{surface}|{file_rel}|{tag}|{text}|{aria_label}|{on_click}|{occurrence}".encode("utf-8")
     short = hashlib.sha1(basis).hexdigest()[:12]
     return f"btn-{surface}-{short}"
 
@@ -181,6 +186,7 @@ def scan_surface(surface: str) -> list[ButtonEntry]:
     for file in _iter_files(surface):
         content = file.read_text(encoding="utf-8")
         file_rel = _rel(file)
+        occurrences: Counter[tuple[str, str, str, str]] = Counter()
 
         for match in START_TAG_RE.finditer(content):
             tag = match.group("tag")
@@ -213,7 +219,9 @@ def scan_surface(surface: str) -> list[ButtonEntry]:
             on_click = _normalize_text(on_click_match.group("value")) if on_click_match else ""
             tier = _compute_tier(file_rel, text, aria_label, on_click)
 
-            entry_id = _stable_id(surface, file_rel, line, tag, text, aria_label, on_click)
+            signature = (tag, text, aria_label, on_click)
+            entry_id = _stable_id(surface, file_rel, *signature, occurrences[signature])
+            occurrences[signature] += 1
             entries.append(
                 ButtonEntry(
                     id=entry_id,
