@@ -493,6 +493,8 @@ PY
 
     if [[ "$RETRY_RECOMMENDED" == "1" && "$retry_count" -lt "$ENV_FLAKY_MAX_RETRIES" ]]; then
       retry_count=$((retry_count + 1))
+      # Keep the failed attempt's log: the retry writes to the same path.
+      cp "$log_file" "${log_file%.log}.attempt${retry_count}.log"
       echo "⚠️  [continuous-governance] step=${name} env flaky detected; retry=${retry_count}/${ENV_FLAKY_MAX_RETRIES} rule=${matched_rule}" >&2
       continue
     fi
@@ -586,11 +588,13 @@ CURRENT_RUN_CONSISTENCY_JSON=""
 CURRENT_RUN_CONSISTENCY_MD=""
 if [[ "$P2_CRITICAL_ENABLED" == "1" ]]; then
   P2_CRITICAL_RUN_ID="${RUN_ID}_p2_critical"
-  P2_CRITICAL_REPORT=".runtime-cache/test_output/ui_regression/${P2_CRITICAL_RUN_ID}/flake_report.json"
+  # The flake gate refuses to reuse an output directory, so a retry first sets the failed attempt aside.
+  P2_CRITICAL_DIR=".runtime-cache/test_output/ui_regression/${P2_CRITICAL_RUN_ID}"
+  P2_CRITICAL_REPORT="${P2_CRITICAL_DIR}/flake_report.json"
   run_step \
     "ui_flake_p2_critical" \
     "1" \
-    "bash scripts/ui_regression_flake_gate.sh --commands-file \"$P2_CRITICAL_COMMANDS_FILE\" --iterations \"$P2_CRITICAL_ITERATIONS\" --threshold-percent \"$P2_CRITICAL_THRESHOLD_PERCENT\" --max-workers \"$P2_CRITICAL_MAX_WORKERS\" --run-id \"$P2_CRITICAL_RUN_ID\""
+    "if [[ -d \"$P2_CRITICAL_DIR\" ]]; then mv \"$P2_CRITICAL_DIR\" \"${P2_CRITICAL_DIR}_failed_attempt\"; fi; bash scripts/ui_regression_flake_gate.sh --commands-file \"$P2_CRITICAL_COMMANDS_FILE\" --iterations \"$P2_CRITICAL_ITERATIONS\" --threshold-percent \"$P2_CRITICAL_THRESHOLD_PERCENT\" --max-workers \"$P2_CRITICAL_MAX_WORKERS\" --run-id \"$P2_CRITICAL_RUN_ID\""
 fi
 
 if [[ "$TREND_GATE_ENABLED" == "1" ]]; then
