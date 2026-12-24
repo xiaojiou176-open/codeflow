@@ -203,6 +203,8 @@ describe("desktop p0 misc controls", () => {
     expect(screen.getByRole("columnheader", { name: /Next operator action|下一步/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(fetchRuns).toHaveBeenCalled());
+    await user.click(await screen.findByRole("button", { name: "Open Run Detail" }));
+    expect(runNav).toHaveBeenCalledWith("run-001");
     runs.unmount();
 
     const search = render(<SearchPage />);

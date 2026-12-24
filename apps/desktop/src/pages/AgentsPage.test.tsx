@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentsPage } from "./AgentsPage";
@@ -92,5 +92,20 @@ describe("AgentsPage", () => {
       expect(screen.getAllByText("PLANNER").length).toBeGreaterThan(0);
       expect(screen.getAllByText("agent-1").length).toBeGreaterThan(0);
     });
+  });
+
+  it("opens the proof room of the first run that needs attention", async () => {
+    vi.mocked(fetchAgents).mockResolvedValue({ agents: [], locks: [], role_catalog: [] } as any);
+    vi.mocked(fetchAgentStatus).mockResolvedValue({
+      agents: [
+        { agent_id: "agent-ok", role: "WORKER", stage: "RUNNING", run_id: "run-ok" },
+        { agent_id: "agent-bad", role: "WORKER", stage: "FAILED", run_id: "run-bad" },
+      ],
+    } as any);
+    const onNavigateToRun = vi.fn();
+    render(<AgentsPage onNavigate={vi.fn()} onNavigateToRun={onNavigateToRun} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open proof room" }));
+    expect(onNavigateToRun).toHaveBeenCalledWith("run-bad");
   });
 });

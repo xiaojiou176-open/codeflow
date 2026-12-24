@@ -90,4 +90,22 @@ describe("ContractsPage", () => {
       expect(screen.getByText("contracts down")).toBeInTheDocument();
     });
   });
+
+  it("routes proof-room actions from the desk, the triage row and the contract card", async () => {
+    vi.mocked(fetchContracts).mockResolvedValue([{ task_id: "task-nav", run_id: "run-nav" }] as any);
+    const onNavigate = vi.fn();
+    const onNavigateToRun = vi.fn();
+    const user = userEvent.setup();
+    render(<ContractsPage onNavigate={onNavigate} onNavigateToRun={onNavigateToRun} />);
+    await screen.findByRole("heading", { level: 2, name: "Contract triage queue" });
+
+    const [deskAction, triageAction, cardAction] = screen.getAllByRole("button", { name: "Open proof room" });
+    await user.click(deskAction);
+    expect(onNavigate).toHaveBeenCalledWith("runs");
+    await user.click(triageAction);
+    expect(onNavigateToRun).toHaveBeenCalledTimes(1);
+    await user.click(cardAction);
+    expect(onNavigateToRun).toHaveBeenCalledTimes(2);
+    expect(onNavigateToRun).toHaveBeenLastCalledWith("run-nav");
+  });
 });

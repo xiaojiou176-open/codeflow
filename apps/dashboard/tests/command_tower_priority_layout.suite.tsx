@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/api", () => ({
@@ -121,5 +121,15 @@ describe("command tower priority layout", () => {
     expect(await screen.findByText(/Risk sample:\s*2 sessions/i)).toBeInTheDocument();
     expect(within(failedRow).getAllByText("Failure path 1").length).toBeGreaterThan(0);
     expect(within(failedRow).getAllByText("Blocked 1").length).toBeGreaterThan(0);
+  });
+
+  it("runs the live and risk lane quick actions", async () => {
+    render(<CommandTowerHomeLive initialOverview={{ total_sessions: 2 } as never} initialSessions={seededSessions} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Switch to paused analysis" }));
+    expect(await screen.findByRole("button", { name: "Switch to live refresh" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to high-risk view" }));
+    expect(await screen.findByRole("button", { name: "Restore full view" })).toHaveAttribute("aria-pressed", "true");
   });
 });

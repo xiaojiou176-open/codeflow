@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunComparePage } from "./RunComparePage";
@@ -86,5 +86,23 @@ describe("RunComparePage decision surface", () => {
     expect(screen.getByText("决策摘要")).toBeInTheDocument();
     expect(screen.getByText(/事故: A gate blocked the run\./)).toBeInTheDocument();
     expect(screen.getByText(/证明: Proof artifacts are ready\./)).toBeInTheDocument();
+  });
+
+  it("returns to the run detail from the compare header", async () => {
+    const onBack = vi.fn();
+    render(<RunComparePage runId="run-compare-1" onBack={onBack} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Back to run detail" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a way back when the compare surface fails to load", async () => {
+    vi.mocked(fetchRun).mockRejectedValueOnce(new Error("run fetch failed"));
+    const onBack = vi.fn();
+    render(<RunComparePage runId="run-compare-1" onBack={onBack} />);
+
+    expect(await screen.findByText("run fetch failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

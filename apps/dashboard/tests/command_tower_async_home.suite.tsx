@@ -184,6 +184,30 @@ describe("command tower async hardening (home)", () => {
     expect(projectInput).toHaveValue("");
   });
 
+  it("resets an over-narrow filter from the empty state", async () => {
+    mockFetchPmSessions.mockImplementation(async (params) =>
+      params?.projectKey === "nope" ? [] : [baseSessionSummary("active")],
+    );
+    render(
+      <CommandTowerHomeLive
+        initialOverview={baseOverview()}
+        initialSessions={[baseSessionSummary("active")]}
+      />,
+    );
+
+    await ensureDrawerOpen();
+    const projectInput = screen.getByPlaceholderText(/codeflow/i);
+    fireEvent.change(projectInput, { target: { value: "nope" } });
+    fireEvent.keyDown(projectInput, { key: "Enter" });
+
+    const emptyState = (await screen.findByText("No sessions match the current filters.")).parentElement as HTMLElement;
+    fireEvent.click(within(emptyState).getByRole("button", { name: "Reset" }));
+    await waitFor(() => {
+      expect(screen.queryByText("No sessions match the current filters.")).not.toBeInTheDocument();
+    });
+    expect(projectInput).toHaveValue("");
+  });
+
   it("supports focus view switching and focus-empty fallback", async () => {
     const activeSession = baseSessionSummary("active");
     const failedSession = {

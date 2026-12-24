@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -83,5 +83,16 @@ describe("workflow share page", () => {
     expect(screen.getByText("Share-ready asset is in read-only degraded mode")).toBeInTheDocument();
     expect(screen.getByText(/The latest compare summary is unavailable/)).toBeInTheDocument();
     expect(screen.queryByText(/currently aligned with its baseline/i)).toBeNull();
+  });
+
+  it("copies the absolute share link", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    render(await WorkflowSharePage({ params: Promise.resolve({ id: "wf-share" }) }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy share link" }));
+    expect(await screen.findByText("Copied the share-ready case link.")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/workflows/wf-share/share`);
+    vi.unstubAllGlobals();
   });
 });
