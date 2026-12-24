@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -140,5 +140,23 @@ describe("events page state rendering", () => {
     expect(screen.getByText("PIPELINE_UPDATE")).toBeInTheDocument();
     expect(screen.getAllByText("Approvals & review").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Runtime orchestration").length).toBeGreaterThan(0);
+  });
+
+  it("submits the events filter form and links back to the unfiltered list", async () => {
+    vi.mocked(fetchAllEvents).mockResolvedValue([] as never[]);
+    render(await EventsPage());
+
+    const submitted = vi.fn();
+    const submitButton = screen.getByRole("button", { name: "Apply filter" });
+    const form = submitButton.closest("form") as HTMLFormElement;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitted(Object.fromEntries(new FormData(form)));
+    });
+    fireEvent.change(form.querySelector("input[name='q']") as HTMLInputElement, { target: { value: "gateway" } });
+    fireEvent.click(submitButton);
+
+    expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ q: "gateway" }));
+    expect(screen.getByRole("link", { name: "Clear filter" })).toHaveAttribute("href", "/events");
   });
 });

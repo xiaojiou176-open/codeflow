@@ -216,4 +216,11 @@ describe("locks page state rendering", () => {
       expect(screen.queryByTestId("locks-show-all")).not.toBeInTheDocument();
     });
   });
+
+  it("links to the runs list", async () => {
+    mockFetchLocks.mockResolvedValueOnce([] as never[]);
+    render(<LocksPage />);
+
+    expect(await screen.findByRole("link", { name: "Go to runs" })).toHaveAttribute("href", "/runs");
+  });
 });

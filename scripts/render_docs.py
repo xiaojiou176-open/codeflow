@@ -10,10 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "configs" / "docs_render_manifest.json"
 FRAGMENT_DIR = ROOT / "configs" / "generated_fragments"
+GENERATED_SUMMARY_DOC = FRAGMENT_DIR / "governance-context-summary.md"
 ANCHOR_TARGETS = (
-    ROOT / "README.md",
-    ROOT / "AGENTS.md",
-    ROOT / "CLAUDE.md",
+    GENERATED_SUMMARY_DOC,
 )
 
 
@@ -21,6 +20,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Render generated docs and inject registered fragments.")
     parser.add_argument("--fragments-only", action="store_true")
     parser.add_argument("--inject-only", action="store_true")
+    parser.add_argument("--check", action="store_true")
     return parser.parse_args()
 
 
@@ -69,11 +69,18 @@ def _current_run_summary() -> str:
     )
 
 
+def _fragment_map() -> dict[str, str]:
+    return {
+        "ci-topology-summary": _ci_topology_summary(),
+        "current-run-evidence-summary": _current_run_summary(),
+        "coverage-summary": _coverage_summary(),
+    }
+
+
 def _write_fragments() -> None:
     FRAGMENT_DIR.mkdir(parents=True, exist_ok=True)
-    (FRAGMENT_DIR / "ci-topology-summary.md").write_text(_ci_topology_summary(), encoding="utf-8")
-    (FRAGMENT_DIR / "current-run-evidence-summary.md").write_text(_current_run_summary(), encoding="utf-8")
-    (FRAGMENT_DIR / "coverage-summary.md").write_text(_coverage_summary(), encoding="utf-8")
+    for name, content in _fragment_map().items():
+        (FRAGMENT_DIR / f"{name}.md").write_text(content, encoding="utf-8")
 
 
 def _inject_anchor(text: str, name: str, fragment: str) -> str:
@@ -87,21 +94,45 @@ def _inject_anchor(text: str, name: str, fragment: str) -> str:
     return before + injected + after
 
 
-def _inject_fragments() -> None:
+def _inject_fragments(*, check_only: bool = False) -> None:
     fragment_map = {
-        "ci-topology-summary": (FRAGMENT_DIR / "ci-topology-summary.md").read_text(encoding="utf-8"),
-        "current-run-evidence-summary": (FRAGMENT_DIR / "current-run-evidence-summary.md").read_text(encoding="utf-8"),
-        "coverage-summary": (FRAGMENT_DIR / "coverage-summary.md").read_text(encoding="utf-8"),
+        name: (FRAGMENT_DIR / f"{name}.md").read_text(encoding="utf-8")
+        for name in ("ci-topology-summary", "current-run-evidence-summary", "coverage-summary")
     }
     for path in ANCHOR_TARGETS:
-        text = path.read_text(encoding="utf-8")
+        original = path.read_text(encoding="utf-8")
+        updated = original
         for name, fragment in fragment_map.items():
-            text = _inject_anchor(text, name, fragment)
-        path.write_text(text, encoding="utf-8")
+            updated = _inject_anchor(updated, name, fragment)
+        if check_only:
+            if updated != original:
+                raise SystemExit(f"❌ [render-docs] stale generated anchors in {path.relative_to(ROOT)}")
+        else:
+            path.write_text(updated, encoding="utf-8")
+
+
+def _check_fragments() -> None:
+    for name, expected in _fragment_map().items():
+        fragment_path = FRAGMENT_DIR / f"{name}.md"
+        if not fragment_path.is_file():
+            raise SystemExit(f"❌ [render-docs] missing fragment: {fragment_path.relative_to(ROOT)}")
+        actual = fragment_path.read_text(encoding="utf-8")
+        if actual != expected:
+            raise SystemExit(f"❌ [render-docs] stale fragment: {fragment_path.relative_to(ROOT)}")
 
 
 def main() -> int:
     args = parse_args()
+    if args.check:
+        _check_fragments()
+        _inject_fragments(check_only=True)
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        for item in manifest.get("entries") or []:
+            output = ROOT / str(item.get("output_path") or "")
+            if not output.exists():
+                raise SystemExit(f"❌ [render-docs] manifest output missing: {output.relative_to(ROOT)}")
+        print("✅ [render-docs] generated fragments and anchor targets are up to date")
+        return 0
     if not args.inject_only:
         _run(["python3", "scripts/generate_storefront_proof_pack_index.py"])
         _run(["python3", "scripts/ui_button_inventory.py", "--surface", "all"])

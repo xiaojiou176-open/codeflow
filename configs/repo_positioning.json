@@ -19,7 +19,7 @@
     {
       "path": "CLAUDE.md",
       "must_include": [
-        "This file mirrors the root AI entrypoint for tools that prefer `CLAUDE.md`."
+        "@AGENTS.md"
       ]
     }
   ]

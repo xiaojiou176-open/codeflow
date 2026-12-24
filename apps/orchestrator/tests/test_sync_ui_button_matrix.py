@@ -54,3 +54,25 @@ def test_sync_ui_button_matrix_build_rows_preserves_existing_status_logic() -> N
     assert len(rows) == 1
     assert "COVERED" in rows[0]
     assert "unit_test" in rows[0]
+
+
+def test_button_ids_survive_line_shifts_and_separate_identical_controls(tmp_path, monkeypatch) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "ui_button_inventory", REPO_ROOT / "scripts" / "ui_button_inventory.py"
+    )
+    inventory = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    monkeypatch.setitem(sys.modules, spec.name, inventory)
+    spec.loader.exec_module(inventory)
+    monkeypatch.setattr(inventory, "ROOT", tmp_path)
+    monkeypatch.setattr(inventory, "SURFACE_PATHS", {"dashboard": tmp_path})
+    page = tmp_path / "page.tsx"
+    source = '<button onClick={load}>Refresh</button>\n<button onClick={load}>Refresh</button>\n'
+
+    page.write_text(source, encoding="utf-8")
+    before = [entry.id for entry in inventory.scan_surface("dashboard")]
+    page.write_text("// a new line above every control\n" + source, encoding="utf-8")
+    after = [entry.id for entry in inventory.scan_surface("dashboard")]
+
+    assert before == after
+    assert len(set(before)) == 2

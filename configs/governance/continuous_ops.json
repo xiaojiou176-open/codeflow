@@ -7,7 +7,7 @@
     "min_rules": 55
   },
   "ui_matrix": {
-    "sync_cmd": "python3 scripts/sync_ui_button_matrix.py --tiers P0,P1,P2",
+    "sync_cmd": "python3 scripts/ui_button_inventory.py --surface all && python3 scripts/sync_ui_button_matrix.py --tiers P0,P1,P2",
     "check_cmd": "npm run ui:matrix:check",
     "todo_gates": {
       "p0_enabled": true,

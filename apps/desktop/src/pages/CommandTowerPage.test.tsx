@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -651,5 +651,49 @@ describe("CommandTowerPage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("recovers from an empty session board through reset and refresh", async () => {
+    vi.mocked(fetchPmSessions).mockImplementation(async (params: any) =>
+      (params?.projectKey === "proj-a" ? [] : [{ pm_session_id: "pm-1", status: "active", objective: "obj-1" }]) as any,
+    );
+    const user = userEvent.setup();
+    render(<CommandTowerPage />);
+    await user.click(await screen.findByRole("button", { name: "Show advanced detail" }));
+    await user.type(screen.getByPlaceholderText("codeflow"), "proj-a");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    const emptyBoard = (await screen.findByText("No sessions yet.")).parentElement as HTMLElement;
+    const callsBeforeRefresh = vi.mocked(fetchPmSessions).mock.calls.length;
+    await user.click(within(emptyBoard).getByRole("button", { name: "Refresh now" }));
+    await waitFor(() => expect(vi.mocked(fetchPmSessions).mock.calls.length).toBeGreaterThan(callsBeforeRefresh));
+
+    const emptyFilter = screen.getByText("No sessions match the current filters.").parentElement as HTMLElement;
+    await user.click(within(emptyFilter).getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("obj-1")).toBeInTheDocument();
+    expect(screen.queryByText("No sessions match the current filters.")).not.toBeInTheDocument();
+  });
+
+  it("runs the drawer refresh, live, export and alert-review actions", async () => {
+    const user = userEvent.setup();
+    render(<CommandTowerPage />);
+    await user.click(await screen.findByRole("button", { name: "Show advanced detail" }));
+    const drawer = screen.getByRole("complementary", { name: "Command Tower context drawer" });
+
+    for (const name of [/Alt\+Shift\+R/, "Review alert state"]) {
+      const callsBefore = vi.mocked(fetchCommandTowerAlerts).mock.calls.length;
+      await waitFor(() => expect(within(drawer).getByRole("button", { name })).toBeEnabled());
+      await user.click(within(drawer).getByRole("button", { name }));
+      await waitFor(() => expect(vi.mocked(fetchCommandTowerAlerts).mock.calls.length).toBeGreaterThan(callsBefore));
+    }
+
+    const liveToggle = within(drawer).getByRole("button", { name: /Alt\+Shift\+L/ });
+    const labelWhileLive = liveToggle.textContent;
+    await user.click(liveToggle);
+    expect(liveToggle.textContent).not.toBe(labelWhileLive);
+
+    await user.click(within(drawer).getByRole("button", { name: /Alt\+Shift\+E/ }));
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Exported failed sessions.")).toBeInTheDocument();
   });
 });

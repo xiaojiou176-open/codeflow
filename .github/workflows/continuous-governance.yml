@@ -17,9 +17,9 @@ on:
         default: "7,14"
         type: string
       streak_strict:
-        description: Fail when recent run history is insufficient
+        description: Fail this run when recent runs failed or history is insufficient (default reports only)
         required: true
-        default: true
+        default: false
         type: boolean
   schedule:
     # Daily run (Tuesday-Sunday): 03:00 UTC
@@ -69,12 +69,15 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule || '' }}
           INPUT_MODE: ${{ inputs.mode || 'quick' }}
           INPUT_STREAK_WINDOWS: ${{ inputs.streak_windows || '7,14' }}
-          INPUT_STREAK_STRICT: ${{ inputs.streak_strict || 'true' }}
+          INPUT_STREAK_STRICT: ${{ inputs.streak_strict || 'false' }}
         run: |
           set -euo pipefail
           MODE="quick"
           STREAK_WINDOWS="7,14"
-          STREAK_STRICT="1"
+          # Report-only on schedule, matching recent_streak.strict in
+          # configs/governance/continuous_ops.json. A run that fails because its
+          # own previous runs failed can never turn green again.
+          STREAK_STRICT="0"
 
           if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
             MODE="${INPUT_MODE}"
@@ -93,6 +96,9 @@ jobs:
             echo "streak_windows=${STREAK_WINDOWS}"
             echo "streak_strict=${STREAK_STRICT}"
           } >> "${GITHUB_OUTPUT}"
+
+      - name: Check runner toolchain drift
+        run: python3 scripts/check_ci_runner_drift.py --mode strict
 
       - name: Run Continuous Governance Lane via docker_ci
         env:
@@ -130,5 +136,7 @@ jobs:
           retention-days: 14
           path: |
             .runtime-cache/test_output/continuous_governance
+            .runtime-cache/test_output/ui_regression
+            .runtime-cache/logs/runtime
             .runtime-cache/codeflow/reports/ci
           if-no-files-found: warn

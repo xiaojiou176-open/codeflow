@@ -137,4 +137,10 @@ describe("CommandTowerSessionDrawer", () => {
     expect(screen.getByText("Message sent")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Send failed");
   });
+
+  it("links to the latest run", () => {
+    render(<CommandTowerSessionDrawer {...buildProps()} />);
+
+    expect(screen.getByRole("link", { name: "Jump to latest run" })).toHaveAttribute("href", "/runs/run%2Flatest");
+  });
 });

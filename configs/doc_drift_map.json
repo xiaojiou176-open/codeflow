@@ -46,11 +46,12 @@
         "configs/*.json"
       ],
       "required_globs": [
+        "AGENTS.md",
         "scripts/README.md",
         "docs/README.md",
         "CHANGELOG.md"
       ],
-      "required_desc": "scripts/README.md or docs/README.md or CHANGELOG.md"
+      "required_desc": "AGENTS.md or scripts/README.md or docs/README.md or CHANGELOG.md"
     },
     {
       "trigger_globs": [

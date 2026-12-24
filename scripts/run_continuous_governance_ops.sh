@@ -493,6 +493,8 @@ PY
 
     if [[ "$RETRY_RECOMMENDED" == "1" && "$retry_count" -lt "$ENV_FLAKY_MAX_RETRIES" ]]; then
       retry_count=$((retry_count + 1))
+      # Keep the failed attempt's log: the retry writes to the same path.
+      cp "$log_file" "${log_file%.log}.attempt${retry_count}.log"
       echo "⚠️  [continuous-governance] step=${name} env flaky detected; retry=${retry_count}/${ENV_FLAKY_MAX_RETRIES} rule=${matched_rule}" >&2
       continue
     fi
@@ -586,11 +588,13 @@ CURRENT_RUN_CONSISTENCY_JSON=""
 CURRENT_RUN_CONSISTENCY_MD=""
 if [[ "$P2_CRITICAL_ENABLED" == "1" ]]; then
   P2_CRITICAL_RUN_ID="${RUN_ID}_p2_critical"
-  P2_CRITICAL_REPORT=".runtime-cache/test_output/ui_regression/${P2_CRITICAL_RUN_ID}/flake_report.json"
+  # The flake gate refuses to reuse an output directory, so a retry first sets the failed attempt aside.
+  P2_CRITICAL_DIR=".runtime-cache/test_output/ui_regression/${P2_CRITICAL_RUN_ID}"
+  P2_CRITICAL_REPORT="${P2_CRITICAL_DIR}/flake_report.json"
   run_step \
     "ui_flake_p2_critical" \
     "1" \
-    "bash scripts/ui_regression_flake_gate.sh --commands-file \"$P2_CRITICAL_COMMANDS_FILE\" --iterations \"$P2_CRITICAL_ITERATIONS\" --threshold-percent \"$P2_CRITICAL_THRESHOLD_PERCENT\" --max-workers \"$P2_CRITICAL_MAX_WORKERS\" --run-id \"$P2_CRITICAL_RUN_ID\""
+    "if [[ -d \"$P2_CRITICAL_DIR\" ]]; then mv \"$P2_CRITICAL_DIR\" \"${P2_CRITICAL_DIR}_failed_attempt\"; fi; bash scripts/ui_regression_flake_gate.sh --commands-file \"$P2_CRITICAL_COMMANDS_FILE\" --iterations \"$P2_CRITICAL_ITERATIONS\" --threshold-percent \"$P2_CRITICAL_THRESHOLD_PERCENT\" --max-workers \"$P2_CRITICAL_MAX_WORKERS\" --run-id \"$P2_CRITICAL_RUN_ID\""
 fi
 
 if [[ "$TREND_GATE_ENABLED" == "1" ]]; then
@@ -632,9 +636,13 @@ if [[ -f ".runtime-cache/codeflow/reports/ci/current_run/source_manifest.json" ]
     "python3 scripts/check_ci_current_run_sources.py --source-manifest .runtime-cache/codeflow/reports/ci/current_run/source_manifest.json --out-json \"$CURRENT_RUN_CONSISTENCY_JSON\" --out-markdown \"$CURRENT_RUN_CONSISTENCY_MD\""
 fi
 
-run_step "ci_governance_policy" "1" "python3 scripts/check_ci_governance_policy.py"
+run_step "ci_governance_policy" "1" "bash scripts/run_governance_py.sh scripts/check_ci_governance_policy.py"
 run_step "ci_supply_chain_policy" "1" "python3 scripts/check_ci_supply_chain_policy.py"
-run_step "ci_runner_drift" "1" "python3 scripts/check_ci_runner_drift.py --mode strict"
+# The baseline covers host tools (docker, sudo) that the core image does not ship,
+# so the workflow runs this check on the runner before entering the container.
+if [[ "${CODEFLOW_CI_CONTAINER:-0}" != "1" ]]; then
+  run_step "ci_runner_drift" "1" "python3 scripts/check_ci_runner_drift.py --mode strict"
+fi
 if [[ "$QUICK_MODE" != "1" ]]; then
   run_step "ci_disaster_drill" "1" "bash scripts/test_ci_disaster_drill.sh"
 fi

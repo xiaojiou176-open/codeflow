@@ -1067,4 +1067,38 @@ describe("RunDetailPage p0 controls", () => {
     expect(screen.queryByText("old-incomplete")).toBeNull();
     expect(screen.queryByText("old-owner")).toBeNull();
   });
+
+  it("reloads the run from every refresh control", async () => {
+    vi.mocked(fetchEvents).mockResolvedValue([] as any);
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    render(<RunDetailPage runId="run-001" onBack={onBack} />);
+
+    for (const name of ["Retry fetch", "Refresh data", "Refresh events", "Refresh"]) {
+      const control = await screen.findByRole("button", { name });
+      const callsBefore = vi.mocked(fetchRun).mock.calls.length;
+      await user.click(control);
+      await waitFor(() => expect(vi.mocked(fetchRun).mock.calls.length).toBeGreaterThan(callsBefore));
+    }
+
+    await user.click(await screen.findByRole("button", { name: "Back to list" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries an empty run payload and opens the compare surface", async () => {
+    vi.mocked(fetchRun).mockResolvedValueOnce(null as any);
+    vi.mocked(fetchReports).mockResolvedValue([
+      { name: "run_compare_report.json", data: { compare_summary: { mismatched_count: 1 } } },
+    ] as any);
+    const user = userEvent.setup();
+    const onOpenCompare = vi.fn();
+    render(<RunDetailPage runId="run-001" onBack={vi.fn()} onOpenCompare={onOpenCompare} />);
+
+    await user.click(await screen.findByRole("button", { name: "Retry load" }));
+    expect(await screen.findByRole("heading", { name: "run-001" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Replay/ }));
+    await user.click(await screen.findByRole("button", { name: "Open compare surface" }));
+    expect(onOpenCompare).toHaveBeenCalledTimes(1);
+  });
 });

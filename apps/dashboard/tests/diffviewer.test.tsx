@@ -76,3 +76,15 @@ test("sanitizes dangerous protocol and inline event attributes", () => {
   expect(clean).not.toContain("onclick=");
   expect(clean).toContain("safe");
 });
+
+test("retries from the parse-error card", () => {
+  const parseSpy = vi.spyOn(Diff2Html, "parse").mockImplementationOnce(() => {
+    throw new Error("parse failed");
+  });
+  const onRetry = vi.fn();
+  render(<DiffViewer diff="diff --git malformed" allowedPaths={[]} onRetry={onRetry} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry refresh" }));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+  parseSpy.mockRestore();
+});

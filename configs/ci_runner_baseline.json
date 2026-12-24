@@ -8,7 +8,7 @@
         "--version"
       ],
       "required": true,
-      "match_regex": "^Docker version (27|29)\\."
+      "match_regex": "^Docker version (27|28|29)\\."
     },
     {
       "name": "jq",

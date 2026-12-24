@@ -422,4 +422,11 @@ describe("DiffGatePanel coverage debt branches", () => {
       expect(screen.getByTestId("diff-gate-item-run-from-items")).toBeInTheDocument();
     });
   });
+
+  it("offers the runs list when the initial load fails", async () => {
+    vi.mocked(fetchDiffGate).mockRejectedValue(new Error("diff gate down"));
+    render(<DiffGatePanel />);
+
+    expect(await screen.findByTestId("diff-gate-go-runs-after-error")).toHaveAttribute("href", "/runs");
+  });
 });

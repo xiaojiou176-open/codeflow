@@ -836,7 +836,10 @@ run_lane_continuous_governance() {
     governance_args+=(--check-nightly-ramp)
   fi
 
-  run_in_container_argv bash scripts/run_continuous_governance_ops.sh "${governance_args[@]}"
+  run_in_container "set -euo pipefail
+bash scripts/bootstrap.sh python
+bash scripts/bootstrap.sh node
+$(shell_join bash scripts/run_continuous_governance_ops.sh "${governance_args[@]}")"
 }
 
 run_lane_changed_scope_quality() {

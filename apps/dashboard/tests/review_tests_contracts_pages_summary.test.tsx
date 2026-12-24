@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -437,5 +437,41 @@ describe("summary-first rendering for reviews/tests/contracts pages", () => {
 
     expect(screen.getByText("No contracts yet")).toBeInTheDocument();
     expect(screen.getByText("Contracts are generated automatically when work is assigned.")).toBeInTheDocument();
+  });
+
+  it("submits the reviews filter form and links back to the unfiltered list", async () => {
+    vi.mocked(fetchReviews).mockResolvedValue([] as never[]);
+    render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
+
+    const submitted = vi.fn();
+    const submitButton = screen.getByRole("button", { name: "Apply filters" });
+    const form = submitButton.closest("form") as HTMLFormElement;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitted(Object.fromEntries(new FormData(form)));
+    });
+    fireEvent.change(form.querySelector("input[name='q']") as HTMLInputElement, { target: { value: "run-1" } });
+    fireEvent.click(submitButton);
+
+    expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ q: "run-1" }));
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute("href", "/reviews");
+  });
+
+  it("submits the tests filter form and links back to the unfiltered list", async () => {
+    vi.mocked(fetchTests).mockResolvedValue([] as never[]);
+    render(await TestsPage({ searchParams: Promise.resolve({}) }));
+
+    const submitted = vi.fn();
+    const submitButton = screen.getByRole("button", { name: "Apply filter" });
+    const form = submitButton.closest("form") as HTMLFormElement;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitted(Object.fromEntries(new FormData(form)));
+    });
+    fireEvent.change(form.querySelector("input[name='q']") as HTMLInputElement, { target: { value: "run-1" } });
+    fireEvent.click(submitButton);
+
+    expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ q: "run-1" }));
+    expect(screen.getByRole("link", { name: "Clear filter" })).toHaveAttribute("href", "/tests");
   });
 });

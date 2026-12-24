@@ -6,9 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -137,12 +138,21 @@ def _detect_repo_from_git_remote() -> str:
     return ""
 
 
-def _run_gh_api(path: str) -> dict[str, Any]:
-    command = ["gh", "api", path]
-    proc = subprocess.run(command, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "gh api failed")
-    return json.loads(proc.stdout)
+def _github_api_get(path: str) -> dict[str, Any]:
+    # The CI core image ships no gh CLI, so talk to the REST API directly.
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    token = os.environ.get("GH_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"GitHub API returned HTTP {exc.code} for {path}") from exc
 
 
 def _normalize_run(run: dict[str, Any]) -> dict[str, Any]:
@@ -217,9 +227,6 @@ def main() -> int:
     except ValueError as exc:
         return _soft_or_fail(str(exc), args.soft_fail)
 
-    if shutil.which("gh") is None:
-        return _soft_or_fail("gh cli is required for streak check", args.soft_fail)
-
     repo = (
         args.repo.strip()
         or os.environ.get("GITHUB_REPOSITORY", "").strip()
@@ -241,7 +248,7 @@ def main() -> int:
         query = f"{query}&branch={quote(branch, safe='')}"
 
     try:
-        payload = _run_gh_api(query)
+        payload = _github_api_get(query)
     except Exception as exc:  # pragma: no cover - cli integration
         return _soft_or_fail(f"unable to load workflow runs: {exc}", args.soft_fail)
 

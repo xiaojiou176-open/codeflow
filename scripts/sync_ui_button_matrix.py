@@ -51,7 +51,7 @@ The `entries[]` schema in `button_inventory.{surface}.json` is:
 
 | field | type | meaning |
 |---|---|---|
-| `id` | string | Stable button identifier (derived from surface + file + line + signature) |
+| `id` | string | Stable button identifier (derived from surface + file + signature + occurrence) |
 | `surface` | enum | `dashboard` / `desktop` |
 | `tier` | enum | `P0` / `P1` / `P2` |
 | `file` | string | Source path relative to the repository root |

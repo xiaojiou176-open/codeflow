@@ -161,4 +161,13 @@ describe("workflow queue controls", () => {
     expect(screen.getByText("优先级 5 / SLA at_risk")).toBeInTheDocument();
     expect(screen.getAllByText("运行中").length).toBeGreaterThan(0);
   });
+
+  it("runs the next queued task from the workflow detail page", async () => {
+    vi.mocked(runNextQueue).mockResolvedValue({ ok: true, run_id: "run-next" } as never);
+    render(<WorkflowDetailPage workflowId="wf-queue" onBack={vi.fn()} onNavigateToRun={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Run next queued task" }));
+    expect(await screen.findByText(/Started queued work as run run-next/)).toBeInTheDocument();
+    expect(runNextQueue).toHaveBeenCalledTimes(1);
+  });
 });
