@@ -14,6 +14,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/xiaojiou176-open/codeflow?style=flat" alt="License"></a>
 </p>
 
+This project is tested with BrowserStack.
+
+
 <p align="center">
   <a href="#what-you-get">What You Get</a> •
   <a href="#install">Install</a> •
