@@ -113,6 +113,12 @@ If Codeflow saves you a click, an hour, or a headache — star costs zero. Fair 
 - [Security](SECURITY.md): how to report a sensitive issue privately.
 - [Support](SUPPORT.md): where to ask for help.
 
+## Public Collaboration Files
+
+- [Contributing](CONTRIBUTING.md): change and review guidelines.
+- [Security](SECURITY.md): how to report a sensitive issue privately.
+- [Support](SUPPORT.md): where to ask for help.
+
 ## License
 
 Codeflow uses the [MIT License](LICENSE).
