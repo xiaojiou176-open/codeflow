@@ -764,8 +764,13 @@ def finalize_execute_task_run(
 ) -> None:
     if locked:
         release_lock(allowed_paths)
+    kept_branch = ""
+    kept_commit = ""
     if worktree_path is not None:
-        worktree_manager.remove_worktree(run_id, task_id)
+        if status == "SUCCESS":
+            kept_branch, kept_commit = _keep_result_branch(store, run_id, task_id, worktree_path)
+        else:
+            worktree_manager.remove_worktree(run_id, task_id)
     store.clear_active_contract(run_id)
     finalize_run(
         store=store,
@@ -814,4 +819,62 @@ def finalize_execute_task_run(
         artifact_refs_from_hashes_fn=artifact_refs.artifact_refs_from_hashes,
         write_manifest_fn=write_manifest,
         notify_run_completed_fn=notify_run_completed,
+    )
+    if kept_branch:
+        _settle_result_branch(store, run_id, task_id, kept_branch, kept_commit, manifest)
+
+
+def _keep_result_branch(store: RunStore, run_id: str, task_id: str, worktree_path: Path) -> tuple[str, str]:
+    """Commit a successful run's changes and keep its branch; drop only the worktree folder."""
+    branch = worktree_manager.branch_name(run_id, task_id)
+    try:
+        commit = worktree_manager.commit_worktree_changes(
+            worktree_path,
+            f"codeflow: {task_id} (run {run_id})",
+        )
+        worktree_manager.remove_worktree(run_id, task_id, keep_branch=True)
+        return branch, commit
+    except Exception as exc:  # noqa: BLE001
+        store.append_event(
+            run_id,
+            {
+                "level": "ERROR",
+                "event": "RESULT_BRANCH_FAILED",
+                "run_id": run_id,
+                "meta": {"branch": branch, "error": str(exc)},
+            },
+        )
+        worktree_manager.remove_worktree(run_id, task_id)
+        return "", ""
+
+
+def _settle_result_branch(
+    store: RunStore,
+    run_id: str,
+    task_id: str,
+    branch: str,
+    commit: str,
+    manifest: dict[str, Any],
+) -> None:
+    """Keep the branch only if the run is still SUCCESS after the final checks."""
+    if manifest.get("status") == "SUCCESS":
+        store.append_event(
+            run_id,
+            {
+                "level": "INFO",
+                "event": "RESULT_BRANCH_KEPT",
+                "run_id": run_id,
+                "meta": {"branch": branch, "commit": commit},
+            },
+        )
+        return
+    worktree_manager.delete_branch(run_id, task_id)
+    store.append_event(
+        run_id,
+        {
+            "level": "INFO",
+            "event": "RESULT_BRANCH_DROPPED",
+            "run_id": run_id,
+            "meta": {"branch": branch, "status": manifest.get("status")},
+        },
     )

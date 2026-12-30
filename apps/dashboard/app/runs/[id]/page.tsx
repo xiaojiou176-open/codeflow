@@ -1,135 +1,200 @@
 import { cookies } from "next/headers";
-import { getUiCopy } from "@codeflow/frontend-shared/uiCopy";
-import { normalizeUiLocale, UI_LOCALE_STORAGE_KEY } from "@codeflow/frontend-shared/uiLocale";
-import RunDetail from "../../../components/RunDetail";
-import { Badge } from "../../../components/ui/badge";
-import { Card } from "../../../components/ui/card";
-import ControlPlaneStatusCallout from "../../../components/control-plane/ControlPlaneStatusCallout";
-import OperatorCopilotPanel from "../../../components/control-plane/OperatorCopilotPanel";
-import { fetchRun, fetchEvents, fetchDiff, fetchReports } from "../../../lib/api";
-import { safeLoad } from "../../../lib/serverPageData";
 import Link from "next/link";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { normalizeUiLocale, UI_LOCALE_STORAGE_KEY } from "@codeflow/frontend-shared/uiLocale";
 
-type RunDetailPageParams = {
-  id: string;
-};
+import RunLiveLogs from "../../../components/run-view/RunLiveLogs";
+import StatusTag from "../../../components/run-view/StatusTag";
+import { formatTimestamp, getRunViewCopy, statusKind } from "../../../components/run-view/runViewCopy";
+import { fetchDiff, fetchEvents, fetchReports, fetchRun } from "../../../lib/api";
+import { safeLoad } from "../../../lib/serverPageData";
+import type { EventRecord, ReportRecord } from "../../../lib/types";
+
+type RunDetailPageParams = { id: string };
+
+type CheckRow = { name: string; command: string; exitCode: string; passed: boolean };
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-function asNumber(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+function asText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
 }
 
-export default async function RunDetailPage({
-  params,
-}: {
-  params: Promise<RunDetailPageParams>;
-}) {
-  const cookieStore = await cookies();
-  const locale = normalizeUiLocale(cookieStore.get(UI_LOCALE_STORAGE_KEY)?.value);
-  const uiCopy = getUiCopy(locale);
-  const runDetailPageCopy = uiCopy.dashboard.runDetailPage;
-  const runDetailCopy = uiCopy.desktop.runDetail;
+async function resolveDashboardLocale() {
+  try {
+    const cookieStore = await cookies();
+    return normalizeUiLocale(cookieStore.get(UI_LOCALE_STORAGE_KEY)?.value);
+  } catch {
+    return normalizeUiLocale(undefined);
+  }
+}
+
+export async function generateMetadata({ params }: { params: Promise<RunDetailPageParams> }): Promise<Metadata> {
   const { id } = await params;
-  const { data: run, warning: runWarning } = await safeLoad(() => fetchRun(id), { run_id: id, status: "UNKNOWN" } as any, "Run detail");
-  const { data: events, warning: eventsWarning } = await safeLoad(() => fetchEvents(id), [] as any[], "Run events");
-  const { data: diffResp, warning: diffWarning } = await safeLoad(() => fetchDiff(id), { diff: "" }, "Code diff");
-  const { data: reports, warning: reportsWarning } = await safeLoad(() => fetchReports(id), [] as any[], "Run reports");
-  const warning = runWarning || eventsWarning || diffWarning || reportsWarning;
-  const diff = diffResp?.diff || "";
+  return { title: getRunViewCopy(await resolveDashboardLocale()).detailMetaTitle(id) };
+}
+
+function checkRows(reports: ReportRecord[]): CheckRow[] {
+  const testReport = asRecord(reports.find((item) => item?.name === "test_report.json")?.data);
+  const commands = Array.isArray(testReport.commands) ? testReport.commands : [];
+  return commands.map((item) => {
+    const record = asRecord(item);
+    const argv = Array.isArray(record.cmd_argv) ? record.cmd_argv.map((part) => String(part)).join(" ") : asText(record.cmd);
+    const exit = record.exit_code;
+    return {
+      name: asText(record.name) || "-",
+      command: argv || "-",
+      exitCode: exit === undefined || exit === null ? "-" : String(exit),
+      passed: exit === 0,
+    };
+  });
+}
+
+function keptBranch(events: EventRecord[]): string {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (String(event?.event || event?.event_type) === "RESULT_BRANCH_KEPT") {
+      return asText(asRecord(event.meta ?? event.context).branch);
+    }
+  }
+  return "";
+}
+
+function diffLineClass(line: string): string {
+  if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) return "cf-diff-meta";
+  if (line.startsWith("@@")) return "cf-diff-hunk";
+  if (line.startsWith("+")) return "cf-diff-add";
+  if (line.startsWith("-")) return "cf-diff-del";
+  return "";
+}
+
+export default async function RunDetailPage({ params }: { params: Promise<RunDetailPageParams> }) {
+  const locale = await resolveDashboardLocale();
+  const copy = getRunViewCopy(locale);
+  const { id } = await params;
+  const { data: run, warning: runWarning } = await safeLoad(() => fetchRun(id), { run_id: id, task_id: "", status: "UNKNOWN" } as never, "summary");
+  const { data: events, warning: eventsWarning } = await safeLoad(() => fetchEvents(id), [] as EventRecord[], "logs");
+  const { data: diffResp, warning: diffWarning } = await safeLoad(() => fetchDiff(id), { diff: "" }, "changes");
+  const { data: reports, warning: reportsWarning } = await safeLoad(() => fetchReports(id), [] as ReportRecord[], "checks");
+  const failedParts = [
+    runWarning ? "summary" : "",
+    eventsWarning ? "logs" : "",
+    diffWarning ? "changes" : "",
+    reportsWarning ? "checks" : "",
+  ].filter(Boolean);
+
+  const runRecord = asRecord(run);
+  const manifest = asRecord(runRecord.manifest);
+  const contract = asRecord(runRecord.contract);
+  const repo = asRecord(manifest.repo);
+  const status = asText(runRecord.status) || asText(manifest.status) || "UNKNOWN";
+  const taskId = asText(runRecord.task_id) || asText(manifest.task_id) || id;
+  const request = asText(asRecord(contract.inputs).spec);
+  const runner = asText(asRecord(manifest.runner).name) || asText(asRecord(contract.runtime_options).runner);
+  const failureReason = asText(runRecord.failure_reason) || asText(manifest.failure_reason);
+  const allowedPaths = Array.isArray(runRecord.allowed_paths) ? (runRecord.allowed_paths as unknown[]).map(String) : [];
+  const eventList = Array.isArray(events) ? events : [];
   const reportList = Array.isArray(reports) ? reports : [];
-  const incidentPack = asRecord(reportList.find((item) => item?.name === "incident_pack.json")?.data);
-  const proofPack = asRecord(reportList.find((item) => item?.name === "proof_pack.json")?.data);
-  const compareSummary = asRecord(asRecord(reportList.find((item) => item?.name === "run_compare_report.json")?.data).compare_summary);
-  const hasCompareSummary = Object.keys(compareSummary).length > 0;
-  const compareDeltaCount =
-    asNumber(compareSummary.mismatched_count) +
-    asNumber(compareSummary.missing_count) +
-    asNumber(compareSummary.extra_count) +
-    asNumber(compareSummary.failed_report_checks_count);
-  const compareBadge = !hasCompareSummary
-    ? "Awaiting compare"
-    : compareDeltaCount === 0
-    ? "Aligned"
-    : "Review";
-  const incidentBadge = Object.keys(incidentPack).length > 0 ? "Gate detected" : "No incident";
-  const proofBadge = Object.keys(proofPack).length > 0 ? "Proof ready" : "Proof missing";
+  const branch = keptBranch(eventList);
+  const checks = checkRows(reportList);
+  const diff = String(diffResp?.diff || "");
+
+  const summary: Array<{ label: string; value: ReactNode }> = [
+    { label: copy.fields.status, value: <StatusTag status={status} copy={copy} /> },
+    ...(request ? [{ label: copy.fields.request, value: request }] : []),
+    ...(statusKind(status) === "failed" && failureReason ? [{ label: copy.fields.reason, value: failureReason }] : []),
+    { label: copy.fields.branch, value: branch ? <code className="cf-mono">{branch}</code> : copy.branchMissing },
+    { label: copy.fields.started, value: formatTimestamp(manifest.created_at || runRecord.created_at) },
+    { label: copy.fields.finished, value: formatTimestamp(manifest.finished_at) },
+    ...(runner ? [{ label: copy.fields.runner, value: runner }] : []),
+    { label: copy.fields.baseCommit, value: <code className="cf-mono">{asText(repo.baseline_ref).slice(0, 12) || "-"}</code> },
+    { label: copy.fields.allowedPaths, value: allowedPaths.length ? <code className="cf-mono">{allowedPaths.join(", ")}</code> : "-" },
+    { label: copy.fields.runId, value: <code className="cf-mono">{id}</code> },
+  ];
+
   return (
-    <main className="grid" aria-labelledby="run-detail-page-title">
-      <section className="app-section">
-        <div className="section-header">
-          <div>
-            <h1 id="run-detail-page-title" data-testid="run-detail-title">{runDetailPageCopy.title}</h1>
-            <p>{runDetailPageCopy.subtitle}</p>
-          </div>
-          <div className="toolbar">
-            <Badge className="mono">{id}</Badge>
-            <Link href={`/runs/${encodeURIComponent(id)}/compare`}>{runDetailPageCopy.openCompareSurface}</Link>
-          </div>
+    <main className="cf-page" aria-labelledby="run-detail-page-title">
+      <header className="cf-page-header">
+        <nav aria-label={copy.breadcrumbLabel} className="cf-breadcrumb">
+          <Link href="/runs" className="cf-link">{copy.breadcrumbRuns}</Link>
+          <span aria-hidden="true">/</span>
+        </nav>
+        <h1 id="run-detail-page-title" data-testid="run-detail-title" className="cf-page-title">{taskId}</h1>
+        <p className="cf-page-intro">
+          <Link href={`/runs/${encodeURIComponent(id)}/compare`} className="cf-link">{copy.compareLink}</Link>
+        </p>
+      </header>
+
+      {failedParts.length > 0 ? (
+        <div className="cf-notification cf-notification--warning" role="status">
+          {copy.partialWarning(failedParts.join(", "))}
         </div>
-        {warning ? (
-          <ControlPlaneStatusCallout
-            title={runDetailPageCopy.degradedTitle}
-            summary={warning}
-            nextAction={runDetailPageCopy.degradedNextAction}
-            tone="warning"
-            badgeLabel={runDetailPageCopy.degradedBadge}
-            actions={[
-              { href: `/runs/${encodeURIComponent(id)}`, label: runDetailPageCopy.reloadAction },
-              { href: "/runs", label: runDetailPageCopy.backToRunsAction },
-            ]}
-          />
-        ) : null}
-        {(Object.keys(incidentPack).length > 0 || Object.keys(proofPack).length > 0 || hasCompareSummary) ? (
-          <div className="grid grid-3 run-detail-verdict-grid">
-            <Card className="run-detail-verdict-card run-detail-verdict-card--compare">
-              <div className="run-detail-verdict-head">
-                <span className="cell-sub mono muted">Verdict</span>
-                <Badge variant={!hasCompareSummary ? "warning" : compareDeltaCount === 0 ? "success" : "warning"}>
-                  {compareBadge}
-                </Badge>
-              </div>
-              <h3>{runDetailPageCopy.compareDecisionTitle}</h3>
-              <p className="muted">
-                {!hasCompareSummary
-                  ? runDetailPageCopy.compareMissing
-                  : compareDeltaCount === 0
-                  ? runDetailPageCopy.compareAligned
-                  : runDetailPageCopy.compareNeedsReview}
-              </p>
-              <p className="mono">
-                {!hasCompareSummary
-                  ? runDetailPageCopy.compareNextStepMissing
-                  : compareDeltaCount === 0
-                  ? runDetailPageCopy.compareNextStepAligned
-                  : runDetailPageCopy.compareNextStepNeedsReview}
-              </p>
-            </Card>
-            <Card className="run-detail-verdict-card run-detail-verdict-card--incident">
-              <div className="run-detail-verdict-head">
-                <span className="cell-sub mono muted">Incident</span>
-                <Badge variant={Object.keys(incidentPack).length > 0 ? "warning" : "default"}>{incidentBadge}</Badge>
-              </div>
-              <h3>{runDetailPageCopy.incidentActionTitle}</h3>
-              <p className="muted">{String(incidentPack.summary || runDetailPageCopy.incidentMissing)}</p>
-              <p className="mono">{runDetailCopy.fieldLabels.nextAction}: {String(incidentPack.next_action || runDetailPageCopy.incidentNextStepFallback)}</p>
-            </Card>
-            <Card className="run-detail-verdict-card run-detail-verdict-card--proof">
-              <div className="run-detail-verdict-head">
-                <span className="cell-sub mono muted">Proof</span>
-                <Badge variant={Object.keys(proofPack).length > 0 ? "running" : "warning"}>{proofBadge}</Badge>
-              </div>
-              <h3>{runDetailPageCopy.proofActionTitle}</h3>
-              <p className="muted">{String(proofPack.summary || runDetailPageCopy.proofMissing)}</p>
-              <p className="mono">{runDetailCopy.fieldLabels.nextAction}: {String(proofPack.next_action || runDetailPageCopy.proofNextStepFallback)}</p>
-            </Card>
-          </div>
-        ) : null}
-        <OperatorCopilotPanel runId={id} />
-        <RunDetail run={run} events={events} diff={diff} reports={reports} />
+      ) : null}
+
+      <section className="cf-section" aria-labelledby="run-summary-title">
+        <h2 id="run-summary-title" className="cf-section-title">{copy.summaryTitle}</h2>
+        <dl className="cf-structured-list" data-testid="run-summary">
+          {summary.map((row) => (
+            <div className="cf-structured-row" key={row.label}>
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
+
+      <section className="cf-section" aria-labelledby="run-checks-title">
+        <h2 id="run-checks-title" className="cf-section-title">{copy.checksTitle}</h2>
+        <p className="cf-helper">{copy.checksIntro}</p>
+        <div className="cf-table-container">
+          <table className="cf-table">
+            <thead>
+              <tr>
+                <th scope="col">{copy.checkColumns.name}</th>
+                <th scope="col">{copy.checkColumns.command}</th>
+                <th scope="col" className="cf-hide-sm">{copy.checkColumns.exit}</th>
+                <th scope="col">{copy.checkColumns.result}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checks.length === 0 ? (
+                <tr><td colSpan={4} className="cf-table-empty">{copy.checksEmpty}</td></tr>
+              ) : (
+                checks.map((check, index) => (
+                  <tr key={`${check.name}-${index}`}>
+                    <td>{check.name}</td>
+                    <td className="cf-mono cf-detail">{check.command}</td>
+                    <td className="cf-hide-sm">{check.exitCode}</td>
+                    <td>
+                      <span className={`cf-tag cf-tag--${check.passed ? "success" : "failed"}`}>
+                        {check.passed ? copy.checkPassed : copy.checkFailed}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="cf-section" aria-labelledby="run-changes-title">
+        <h2 id="run-changes-title" className="cf-section-title">{copy.changesTitle}</h2>
+        {diff.trim() ? (
+          <pre className="cf-code" data-testid="run-diff">
+            {diff.replace(/\n$/, "").split("\n").map((line, index) => (
+              <span key={index} className={diffLineClass(line)}>{line}{"\n"}</span>
+            ))}
+          </pre>
+        ) : (
+          <p className="cf-helper">{copy.changesEmpty}</p>
+        )}
+      </section>
+
+      <RunLiveLogs runId={id} runStatus={status} initialEvents={eventList} locale={locale} />
     </main>
   );
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -237,3 +238,29 @@ def run_temporal_worker() -> None:
 
 def serve_api(*, api_app: Any, uvicorn_module: Any, host: str, port: int) -> None:
     uvicorn_module.run(api_app, host=host, port=port, reload=False)
+
+
+def describe_run_result(runs_root: Path, run_id: str, repo_root: Path) -> list[str]:
+    """Lines the `run` command prints after a run: status, and the kept branch if any."""
+    from codeflow_orch.worktrees import manager as worktree_manager
+
+    manifest_path = runs_root / run_id / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return []
+    status = str(manifest.get("status") or "")
+    lines = [f"status={status}"] if status else []
+    task_id = str(manifest.get("task_id") or "")
+    if status != "SUCCESS" or not task_id:
+        return lines
+    branch = worktree_manager.branch_name(run_id, task_id)
+    check = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    if check.returncode == 0:
+        lines.append(f"branch={branch}")
+    return lines

@@ -109,7 +109,66 @@ def create_worktree(run_id: str, task_id: str, baseline_commit: str) -> Path:
         return worktree_path
 
 
-def remove_worktree(run_id: str, task_id: str) -> None:
+def branch_name(run_id: str, task_id: str) -> str:
+    """Name of the branch a run works on (and keeps, when the run succeeds)."""
+    return _branch_name(run_id, task_id)
+
+
+_RUNTIME_ARTIFACT_NAMES = ("patch.diff", "diff_name_only.txt", "mock_output.txt")
+
+
+def _git_identity_args(worktree_path: Path) -> list[str]:
+    args: list[str] = []
+    for key, fallback in (("user.name", "CodeFlow"), ("user.email", "codeflow@localhost")):
+        current = _run_git(["git", "config", "--get", key], worktree_path)
+        if current.returncode != 0 or not current.stdout.strip():
+            args.extend(["-c", f"{key}={fallback}"])
+    return args
+
+
+def commit_worktree_changes(worktree_path: Path, message: str) -> str:
+    """Commit everything the agent changed in the worktree to its branch.
+
+    Runtime scratch files at the worktree root (the same ones left out of
+    patch.diff) are not committed. Returns the branch HEAD after the commit;
+    if there was nothing to commit, returns the unchanged HEAD.
+    """
+    add = ["git", "add", "-A", "--", "."]
+    _ensure_git_ok(_run_git(add, worktree_path), add)
+    for name in _RUNTIME_ARTIFACT_NAMES:
+        if (worktree_path / name).exists():
+            unstage = ["git", "reset", "-q", "--", name]
+            _ensure_git_ok(_run_git(unstage, worktree_path), unstage)
+    staged = _run_git(["git", "diff", "--cached", "--quiet"], worktree_path)
+    if staged.returncode == 1:
+        commit = ["git", *_git_identity_args(worktree_path), "commit", "--no-verify", "-q", "-m", message]
+        _ensure_git_ok(_run_git(commit, worktree_path), commit)
+    elif staged.returncode != 0:
+        _ensure_git_ok(staged, ["git", "diff", "--cached", "--quiet"])
+    head = ["git", "rev-parse", "HEAD"]
+    result = _run_git(head, worktree_path)
+    _ensure_git_ok(result, head)
+    return result.stdout.strip()
+
+
+def delete_branch(run_id: str, task_id: str) -> None:
+    repo_root = _repo_root()
+    with _worktree_file_lock(repo_root):
+        _delete_branch_locked(repo_root, _branch_name(run_id, task_id))
+
+
+def _delete_branch_locked(repo_root: Path, branch: str) -> None:
+    cmd_branch = ["git", "branch", "-D", branch]
+    result = _run_git(cmd_branch, repo_root)
+    if result.returncode != 0 and _is_stale_worktree_metadata_error(result.stderr):
+        prune = _run_git(["git", "worktree", "prune"], repo_root)
+        _ensure_git_ok(prune, ["git", "worktree", "prune"])
+        result = _run_git(cmd_branch, repo_root)
+    if result.returncode != 0 and "not found" not in result.stderr:
+        _ensure_git_ok(result, cmd_branch)
+
+
+def remove_worktree(run_id: str, task_id: str, *, keep_branch: bool = False) -> None:
     cfg = load_config()
     repo_root = _repo_root()
     with _worktree_file_lock(repo_root):
@@ -133,14 +192,8 @@ def remove_worktree(run_id: str, task_id: str) -> None:
                 # Best-effort cleanup only; parent may still hold other task worktrees.
                 pass
 
-        cmd_branch = ["git", "branch", "-D", branch]
-        result = _run_git(cmd_branch, repo_root)
-        if result.returncode != 0 and _is_stale_worktree_metadata_error(result.stderr):
-            prune = _run_git(["git", "worktree", "prune"], repo_root)
-            _ensure_git_ok(prune, ["git", "worktree", "prune"])
-            result = _run_git(cmd_branch, repo_root)
-        if result.returncode != 0 and "not found" not in result.stderr:
-            _ensure_git_ok(result, cmd_branch)
+        if not keep_branch:
+            _delete_branch_locked(repo_root, branch)
 
 
 def list_worktrees() -> list[str]:

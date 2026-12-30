@@ -149,6 +149,11 @@ def doctor() -> None:
     console.print(table)
 
 
+def _print_run_result(run_id: str) -> None:
+    for line in cli_command_helpers.describe_run_result(_runs_root(), run_id, _repo_root()):
+        typer.echo(line)
+
+
 @app.command()
 def run(
     contract_path: Path,
@@ -182,6 +187,7 @@ def run(
         if not follow:
             run_id = orch.execute_task(contract_path, mock_mode=mock)
             console.print(f"run_id={run_id}")
+            _print_run_result(run_id)
             return
         run_id = cli_command_helpers.execute_task_with_follow(
             orchestrator=orch,
@@ -195,6 +201,7 @@ def run(
             tail_events_fn=_tail_events,
         )
         console.print(f"run_id={run_id}")
+        _print_run_result(run_id)
     finally:
         if prev_force_unlock is None:
             os.environ.pop("CODEFLOW_FORCE_UNLOCK", None)

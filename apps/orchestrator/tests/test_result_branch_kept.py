@@ -1,0 +1,208 @@
+"""A successful run keeps its branch with the agent's changes committed; a failed run does not."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from codeflow_orch import cli_command_helpers
+from codeflow_orch.scheduler import scheduler_bridge_finalize as bridge_finalize
+from codeflow_orch.store.run_store import RunStore
+from codeflow_orch.worktrees import manager as worktree_manager
+
+
+def _git(args: list[str], cwd: Path) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _branch_exists(repo: Path, branch: str) -> bool:
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
+
+
+@pytest.fixture()
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # Isolate from the developer's global git config so the identity fallback is exercised.
+    empty_config = tmp_path / "empty.gitconfig"
+    empty_config.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty_config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(["init", "-q"], root)
+    (root / "README.md").write_text("hello\n", encoding="utf-8")
+    _git(["add", "README.md"], root)
+    _git(["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"], root)
+    monkeypatch.setenv("CODEFLOW_WORKTREE_ROOT", str(tmp_path / "worktrees"))
+    monkeypatch.chdir(root)
+    return root
+
+
+def _agent_edits(worktree: Path) -> None:
+    (worktree / "docs").mkdir()
+    (worktree / "docs" / "hello.txt").write_text("from the agent\n", encoding="utf-8")
+    (worktree / "README.md").write_text("hello\nedited\n", encoding="utf-8")
+    (worktree / "mock_output.txt").write_text("runner scratch\n", encoding="utf-8")
+
+
+def test_commit_and_keep_branch_holds_the_agent_changes(repo: Path) -> None:
+    baseline = _git(["rev-parse", "HEAD"], repo)
+    worktree = worktree_manager.create_worktree("run-1", "task-1", baseline)
+    _agent_edits(worktree)
+
+    head = worktree_manager.commit_worktree_changes(worktree, "codeflow: task-1 (run run-1)")
+    worktree_manager.remove_worktree("run-1", "task-1", keep_branch=True)
+
+    branch = worktree_manager.branch_name("run-1", "task-1")
+    assert not worktree.exists()
+    assert _branch_exists(repo, branch)
+    assert _git(["rev-parse", branch], repo) == head
+    assert _git(["rev-parse", f"{branch}~1"], repo) == baseline
+    committed = _git(["diff", "--name-only", baseline, branch], repo).splitlines()
+    assert sorted(committed) == ["README.md", "docs/hello.txt"]
+    assert _git(["log", "-1", "--format=%an <%ae>", branch], repo) == "CodeFlow <codeflow@localhost>"
+    # The user's own checkout is untouched.
+    assert _git(["rev-parse", "HEAD"], repo) == baseline
+
+
+def test_commit_with_no_changes_keeps_branch_at_baseline(repo: Path) -> None:
+    baseline = _git(["rev-parse", "HEAD"], repo)
+    worktree = worktree_manager.create_worktree("run-2", "task-2", baseline)
+    assert worktree_manager.commit_worktree_changes(worktree, "noop") == baseline
+
+
+def _finalize(store: RunStore, run_id: str, task_id: str, worktree: Path, status: str) -> None:
+    bridge_finalize.finalize_execute_task_run(
+        store=store,
+        run_id=run_id,
+        task_id=task_id,
+        locked=False,
+        allowed_paths=[],
+        worktree_path=worktree,
+        status=status,
+        failure_reason="" if status == "SUCCESS" else "gate failed",
+        manifest={"run_id": run_id, "task_id": task_id, "status": "RUNNING"},
+        attempt=1,
+        start_ts="2026-12-30T00:00:00Z",
+        tests_result=None,
+        test_report=None,
+        review_report=None,
+        policy_gate_result=None,
+        integrated_gate=None,
+        network_gate=None,
+        mcp_gate=None,
+        sampling_gate=None,
+        tool_gate=None,
+        human_approval_required=False,
+        human_approved=None,
+        contract={},
+        runner_summary="",
+        diff_gate_result=None,
+        review_gate_result=None,
+        baseline_ref="base",
+        head_ref="head",
+        search_request=None,
+        tamper_request=None,
+        task_result=None,
+    )
+
+
+def _events(store: RunStore, run_id: str) -> list[dict[str, Any]]:
+    lines = store.events_path(run_id).read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _fake_finalize_run(final_status: str):
+    def _inner(**kwargs: Any) -> None:
+        kwargs["manifest"]["status"] = final_status
+
+    return _inner
+
+
+@pytest.mark.parametrize(
+    ("status", "final_status", "kept"),
+    [
+        ("SUCCESS", "SUCCESS", True),
+        ("SUCCESS", "FAILURE", False),  # a late check failed the run after the commit
+        ("FAILURE", "FAILURE", False),
+    ],
+)
+def test_finalize_keeps_branch_only_for_successful_runs(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    final_status: str,
+    kept: bool,
+) -> None:
+    store = RunStore(runs_root=tmp_path / "runs")
+    task_id = "task-finalize"
+    run_id = store.create_run(task_id)
+    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
+    _agent_edits(worktree)
+    monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run(final_status))
+
+    _finalize(store, run_id, task_id, worktree, status)
+
+    branch = worktree_manager.branch_name(run_id, task_id)
+    assert not worktree.exists()
+    assert _branch_exists(repo, branch) is kept
+    names = [event.get("event") for event in _events(store, run_id)]
+    if kept:
+        assert "RESULT_BRANCH_KEPT" in names
+        assert "docs/hello.txt" in _git(["show", "--name-only", "--format=", branch], repo)
+    elif status == "SUCCESS":
+        assert "RESULT_BRANCH_DROPPED" in names
+    else:
+        assert "RESULT_BRANCH_KEPT" not in names
+    assert "SCHEMA_DRIFT_DETECTED" not in names
+
+
+def test_finalize_falls_back_to_cleanup_when_commit_fails(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = RunStore(runs_root=tmp_path / "runs")
+    task_id = "task-commit-fails"
+    run_id = store.create_run(task_id)
+    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
+
+    def _boom(*_args: Any, **_kwargs: Any) -> str:
+        raise RuntimeError("commit failed")
+
+    monkeypatch.setattr(bridge_finalize.worktree_manager, "commit_worktree_changes", _boom)
+    monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run("SUCCESS"))
+
+    _finalize(store, run_id, task_id, worktree, "SUCCESS")
+
+    assert not worktree.exists()
+    assert not _branch_exists(repo, worktree_manager.branch_name(run_id, task_id))
+    assert "RESULT_BRANCH_FAILED" in [event.get("event") for event in _events(store, run_id)]
+
+
+def test_describe_run_result_prints_kept_branch(repo: Path, tmp_path: Path) -> None:
+    runs_root = tmp_path / "runs"
+    run_id = "run_x"
+    task_id = "task-x"
+    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
+    worktree_manager.remove_worktree(run_id, task_id, keep_branch=True)
+    (runs_root / run_id).mkdir(parents=True)
+    manifest_path = runs_root / run_id / "manifest.json"
+    manifest_path.write_text(json.dumps({"task_id": task_id, "status": "SUCCESS"}), encoding="utf-8")
+
+    lines = cli_command_helpers.describe_run_result(runs_root, run_id, repo)
+    assert lines == ["status=SUCCESS", f"branch={worktree_manager.branch_name(run_id, task_id)}"]
+
+    manifest_path.write_text(json.dumps({"task_id": task_id, "status": "FAILURE"}), encoding="utf-8")
+    assert cli_command_helpers.describe_run_result(runs_root, run_id, repo) == ["status=FAILURE"]
+    assert not worktree.exists()

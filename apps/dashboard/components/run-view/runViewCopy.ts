@@ -1,0 +1,135 @@
+import type { UiLocale } from "@codeflow/frontend-shared/uiCopy";
+
+// Copy for the run list and run detail pages. Plain words, per GLOSSARY.md:
+// "task file" for the contract a person writes, "logs" for the record of a run.
+const EN = {
+  runsTitle: "Runs",
+  runsIntro: "Each run is one execution of a task file. Newest first.",
+  runsMetaTitle: "Runs | CodeFlow",
+  runsMetaDescription: "Runs started from task files, with their status, changes and logs.",
+  filterLabel: "Filter by status",
+  filters: { all: "All", failed: "Failed", running: "Running", success: "Succeeded" },
+  columns: { task: "Task", status: "Status", started: "Started", updated: "Last update", note: "Reason", runId: "Run ID" },
+  emptyAll: "No runs yet. Start one with: bash scripts/run_orchestrator_cli.sh run <task file>",
+  emptyFiltered: "No runs with this status.",
+  loadError: "Could not load runs from the CodeFlow API. Check that it is running, then reload this page.",
+  shown: (shown: number, total: number) => `Showing ${shown} of ${total} runs.`,
+  status: { success: "Succeeded", failed: "Failed", running: "Running", unknown: "Unknown" },
+  detailMetaTitle: (id: string) => `${id} | CodeFlow`,
+  breadcrumbRuns: "Runs",
+  breadcrumbLabel: "Breadcrumb",
+  summaryTitle: "Summary",
+  fields: {
+    task: "Task",
+    request: "What the agent was asked",
+    status: "Status",
+    reason: "Reason",
+    runner: "Runner",
+    started: "Started",
+    finished: "Finished",
+    baseCommit: "Base commit",
+    branch: "Branch with the changes",
+    allowedPaths: "Paths the agent may change",
+    runId: "Run ID",
+  },
+  branchMissing: "None. Only successful runs keep a branch.",
+  checksTitle: "Checks",
+  checksIntro: "Commands from the task file that had to pass.",
+  checkColumns: { name: "Name", command: "Command", exit: "Exit code", result: "Result" },
+  checksEmpty: "No check results were recorded.",
+  checkPassed: "Passed",
+  checkFailed: "Failed",
+  changesTitle: "Changes",
+  changesEmpty: "The agent did not change any files.",
+  logsTitle: "Logs",
+  logsIntro: "What happened during the run, oldest first.",
+  logColumns: { time: "Time", level: "Level", event: "Event", detail: "Detail" },
+  logsEmpty: "No log entries yet.",
+  logsRefreshing: "Updating every few seconds while the run is in progress.",
+  logsError: "Could not refresh the logs. The entries below may be out of date.",
+  agentTitle: "Agent",
+  agentStage: "Stage",
+  agentFiles: "Files it is working on",
+  agentNone: "No agent information for this run.",
+  agentError: "Could not load agent information.",
+  compareLink: "Compare with another run",
+  partialWarning: (what: string) => `Some parts of this run could not be loaded (${what}). Reload the page to try again.`,
+};
+
+export type RunViewCopy = typeof EN;
+
+const ZH: RunViewCopy = {
+  runsTitle: "运行记录",
+  runsIntro: "每条记录是按一个 task file 跑的一次运行。最新的在前。",
+  runsMetaTitle: "运行记录 | CodeFlow",
+  runsMetaDescription: "按 task file 启动的运行，含状态、改动和 logs。",
+  filterLabel: "按状态筛选",
+  filters: { all: "全部", failed: "失败", running: "运行中", success: "成功" },
+  columns: { task: "任务", status: "状态", started: "开始时间", updated: "最后更新", note: "原因", runId: "Run ID" },
+  emptyAll: "还没有运行。用这条命令开始：bash scripts/run_orchestrator_cli.sh run <task file>",
+  emptyFiltered: "没有这个状态的运行。",
+  loadError: "无法从 CodeFlow API 读取运行记录。请确认 API 正在运行，然后刷新本页。",
+  shown: (shown: number, total: number) => `显示 ${total} 条中的 ${shown} 条。`,
+  status: { success: "成功", failed: "失败", running: "运行中", unknown: "未知" },
+  detailMetaTitle: (id: string) => `${id} | CodeFlow`,
+  breadcrumbRuns: "运行记录",
+  breadcrumbLabel: "页面路径",
+  summaryTitle: "概要",
+  fields: {
+    task: "任务",
+    request: "交给 agent 的要求",
+    status: "状态",
+    reason: "原因",
+    runner: "Runner",
+    started: "开始时间",
+    finished: "结束时间",
+    baseCommit: "基准 commit",
+    branch: "含改动的 branch",
+    allowedPaths: "agent 可以改的路径",
+    runId: "Run ID",
+  },
+  branchMissing: "无。只有成功的运行会保留 branch。",
+  checksTitle: "检查",
+  checksIntro: "task file 里要求必须通过的命令。",
+  checkColumns: { name: "名称", command: "命令", exit: "退出码", result: "结果" },
+  checksEmpty: "没有记录到检查结果。",
+  checkPassed: "通过",
+  checkFailed: "未通过",
+  changesTitle: "改动",
+  changesEmpty: "agent 没有改任何文件。",
+  logsTitle: "Logs",
+  logsIntro: "运行过程中发生的事，按时间先后排列。",
+  logColumns: { time: "时间", level: "级别", event: "事件", detail: "详情" },
+  logsEmpty: "还没有 log。",
+  logsRefreshing: "运行进行中，每隔几秒自动更新。",
+  logsError: "刷新 logs 失败，下面的内容可能不是最新的。",
+  agentTitle: "Agent",
+  agentStage: "阶段",
+  agentFiles: "正在处理的文件",
+  agentNone: "这次运行没有 agent 信息。",
+  agentError: "无法读取 agent 信息。",
+  compareLink: "和另一次运行对比",
+  partialWarning: (what: string) => `这次运行有部分内容没读到（${what}）。请刷新页面重试。`,
+};
+
+export function getRunViewCopy(locale: UiLocale): RunViewCopy {
+  return locale === "zh-CN" ? ZH : EN;
+}
+
+export type StatusKind = "success" | "failed" | "running" | "unknown";
+
+export function statusKind(status: unknown): StatusKind {
+  const value = String(status || "").trim().toUpperCase();
+  if (!value || value === "UNKNOWN") return "unknown";
+  if (["SUCCESS", "DONE", "PASSED", "PASS"].includes(value)) return "success";
+  if (value.includes("FAIL") || ["REJECTED", "BLOCKED", "ERROR", "CANCELLED"].includes(value)) return "failed";
+  return "running";
+}
+
+export function formatTimestamp(value: unknown): string {
+  const raw = String(value || "").trim();
+  if (!raw) return "-";
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  return `${date.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}

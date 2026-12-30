@@ -29,8 +29,19 @@ import type {
   WorkflowRecord,
 } from "./types";
 import { resolveDashboardApiBase, resolveDashboardOperatorRoleEnv } from "./env";
+import { BROWSER_API_PROXY_PATH } from "./apiProxyPath";
 
-const API_BASE = resolveDashboardApiBase();
+// Server-side code calls the orchestrator directly with the token from the
+// server environment. Browser code goes through the same-origin proxy route
+// (app/codeflow-api), which adds the token on the server.
+export function resolveApiBaseForRuntime(): string {
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}${BROWSER_API_PROXY_PATH}`;
+  }
+  return resolveDashboardApiBase();
+}
+
+const API_BASE = resolveApiBaseForRuntime();
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
 const API_PATHS = FRONTEND_API_CONTRACT.paths;
 const API_QUERY = FRONTEND_API_CONTRACT.query;

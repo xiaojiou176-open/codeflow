@@ -1,42 +1,30 @@
 # Claude Code example
 
-This folder shows a truthful Codeflow starter for Claude Code style
-workflows without inventing a published marketplace package.
+This folder shows how to let Claude Code read CodeFlow runs through the
+read-only MCP server in this repo. It is a local example, not a published
+plugin.
 
 ## What is here
 
-- `.claude/commands/codeflow-proof.md`: a slash-command style playbook
-- `.claude/agents/codeflow-reviewer.md`: a focused reviewer/subagent prompt
-- `project.mcp.json`: a project-local MCP example for the real read-only server
-- `../mcp/readonly.mcp.json.example`: the shared read-only MCP config example
-- `../plugin-bundles/codeflow-coding-agent-bundle/`: a local plugin-dir
-  bundle with the same skill plus plugin-scoped MCP wiring
-- `../plugin-bundles/codeflow-coding-agent-bundle/skills/codeflow-adoption-router/manifest.yaml`:
-  registry-shaped metadata for the shared skill artifact
+- `project.mcp.json`: a project MCP config that starts
+  `scripts/run_codeflow_readonly_mcp.sh` from your CodeFlow clone.
+- `../mcp/readonly.mcp.json.example`: the same server as a host-level config.
+- `../plugin-bundles/codeflow-coding-agent-bundle/`: a local plugin folder with
+  a slash command (`commands/codeflow-proof.md`), a reviewer agent
+  (`agents/codeflow-reviewer.md`), a skill
+  (`skills/codeflow-adoption-router/`) and its own `.mcp.json`.
 
-## Suggested setup
+## Setup
 
-1. Copy `.claude/commands/` and `.claude/agents/` into your project.
-2. Copy `project.mcp.json` into your project root as `.mcp.json`, or use
-   `../mcp/readonly.mcp.json.example` as the shared host-level template and
-   replace `__CODEFLOW_REPO_ROOT__`.
-3. Keep the read order aligned with Codeflow truth sources:
-   - `README.md`
-   - `docs/README.md`
-   - `AGENTS.md`
-   - the public compatibility / integration / MCP guides
+1. Run `bash scripts/bootstrap.sh python` in your CodeFlow clone so the MCP
+   server has its Python environment.
+2. Copy `project.mcp.json` to your project root as `.mcp.json` and replace
+   `__CODEFLOW_REPO_ROOT__` with the absolute path of your CodeFlow clone.
+3. Optional: copy `commands/codeflow-proof.md` from the plugin folder into your
+   project's `.claude/commands/`, and `agents/codeflow-reviewer.md` into
+   `.claude/agents/`.
 
-## Expected success
+## Limits
 
-- the project-local `.mcp.json` still points at the same repo-root read-only MCP server
-- the copied `.claude/commands/codeflow-proof.md` playbook routes you back to
-  the same proof-first surfaces instead of inventing a new hosted/plugin story
-- the result is still described as local/project adoption, not as a published
-  Claude Code marketplace listing
-
-## Boundary
-
-- This is a project-local example plus a local plugin-dir seed, not a published
-  marketplace listing.
-- The MCP example is read-only.
-- Hosted, write-capable MCP, and official plugin claims remain out of scope.
+- The MCP server only reads runs. It cannot start or change them.
+- Nothing here is listed in a Claude Code marketplace.
