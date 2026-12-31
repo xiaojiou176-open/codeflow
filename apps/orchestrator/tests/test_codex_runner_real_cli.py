@@ -144,9 +144,8 @@ def test_codex_home_override_beats_registry_role_home(monkeypatch: pytest.Monkey
     assert home is None and "codex_home not found" in error
 
 
-def test_non_mock_codex_run_succeeds_end_to_end_with_default_runs_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def _run_codex_task_in_new_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, writes: str) -> tuple[Path, str, dict, Path]:
+    """Run a whole non-mock task in a fresh repo; the fake codex writes the file `writes`."""
     repo = tmp_path / "repo"
     shutil.copytree(_REPO_ROOT / "policies", repo / "policies")
     for cmd in (
@@ -171,7 +170,7 @@ def test_non_mock_codex_run_succeeds_end_to_end_with_default_runs_root(
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CODEFLOW_RUNNER", "codex")
     monkeypatch.setenv("CODEFLOW_CODEX_HOME", str(owner_home))
-    monkeypatch.setenv("FAKE_CODEX_WRITE", "docs/demo/hello.txt")
+    monkeypatch.setenv("FAKE_CODEX_WRITE", writes)
     monkeypatch.setattr(sched, "ensure_tracing", lambda: {"enabled": True})
     monkeypatch.setattr(sched, "check_schema_registry", lambda *_args, **_kwargs: {"status": "ok"})
 
@@ -199,6 +198,15 @@ def test_non_mock_codex_run_succeeds_end_to_end_with_default_runs_root(
     # A real codex run is stored where `run`, `replay` and the dashboard look.
     run_dir = repo / ".runtime-cache" / "codeflow" / "runs" / run_id
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    return repo, run_id, manifest, owner_home
+
+
+def test_non_mock_codex_run_succeeds_end_to_end_with_default_runs_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo, run_id, manifest, owner_home = _run_codex_task_in_new_repo(monkeypatch, tmp_path, "docs/demo/hello.txt")
+
+    run_dir = repo / ".runtime-cache" / "codeflow" / "runs" / run_id
     assert manifest["status"] == "SUCCESS", manifest.get("failure_reason")
     events = [json.loads(line) for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     bound = [event["meta"]["codex_home"] for event in events if event.get("event") == "CODEX_HOME_BOUND"]
@@ -211,3 +219,16 @@ def test_non_mock_codex_run_succeeds_end_to_end_with_default_runs_root(
         text=True,
     )
     assert branch_file.stdout == "hello from codex\n"
+
+
+def test_codex_change_outside_allowed_paths_fails_and_keeps_no_branch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo, run_id, manifest, _owner_home = _run_codex_task_in_new_repo(monkeypatch, tmp_path, "elsewhere/oops.txt")
+
+    assert manifest["status"] == "FAILURE"
+    assert manifest["failure_reason"] == "diff gate violation"
+    branches = subprocess.run(
+        ["git", "branch", "--list", "codeflow-run-*"], cwd=repo, check=True, capture_output=True, text=True
+    )
+    assert branches.stdout == ""
