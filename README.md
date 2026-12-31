@@ -134,3 +134,5 @@ The local version is free under the MIT License. A paid team version with shared
 Terry Yu · Founder · Seattle · <https://terryyu.cv/>
 
 [MIT License](LICENSE)
+
+This project is tested with BrowserStack.
