@@ -10,13 +10,18 @@
   "dependencies": {
     "react": "19.2.5",
     "react-dom": "19.2.5",
-    "remotion": "4.0.448"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
-    "@remotion/cli": "4.0.448",
+    "@remotion/cli": "4.0.551",
     "@types/node": "24.9.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws@>=8.0.0 <8.23.4": "8.23.4"
+    }
   }
 }
