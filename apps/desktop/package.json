@@ -32,7 +32,7 @@
     "@codeflow/frontend-api-client": "file:../../packages/frontend-api-client",
     "@codeflow/frontend-api-contract": "file:../../packages/frontend-api-contract",
     "@codeflow/frontend-shared": "file:../../packages/frontend-shared",
-    "@tauri-apps/api": "2.10.1",
+    "@tauri-apps/api": "2.11.1",
     "@tauri-apps/plugin-deep-link": "2.4.7",
     "@tauri-apps/plugin-global-shortcut": "2.3.1",
     "@tauri-apps/plugin-os": "2.3.2",
@@ -46,7 +46,7 @@
     "sonner": "^2.0.7"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.10.0",
+    "@tauri-apps/cli": "2.11.5",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.2",
     "@testing-library/user-event": "14.6.1",
@@ -54,18 +54,18 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.2.0",
-    "@vitest/coverage-v8": "4.1.4",
+    "@vitest/coverage-v8": "4.1.12",
     "jsdom": "29.0.2",
     "playwright": "1.59.1",
     "typescript": "5.9.3",
-    "vite": "8.0.8",
-    "vitest": "4.1.4"
+    "vite": "8.1.7",
+    "vitest": "4.1.12"
   },
   "pnpm": {
     "overrides": {
       "picomatch@4": "4.0.4",
       "rollup": "4.59.0",
-      "vite": "8.0.8"
+      "vite": "8.1.7"
     }
   }
 }
