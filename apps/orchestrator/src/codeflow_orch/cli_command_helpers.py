@@ -254,6 +254,8 @@ def describe_run_result(runs_root: Path, run_id: str, repo_root: Path) -> list[s
     reason = str(manifest.get("failure_reason") or "")
     if reason and status != "SUCCESS":
         lines.append(f"reason={reason}")
+    if reason.startswith("mcp-only enforced"):
+        lines.append("hint=to run the codex CLI, set CODEFLOW_ALLOW_CODEX_EXEC=1")
     task_id = str(manifest.get("task_id") or "")
     if status != "SUCCESS" or not task_id:
         return lines

@@ -261,6 +261,10 @@ def test_describe_run_result_prints_kept_branch(repo: Path, tmp_path: Path) -> N
         "reason=tests failed after retries",
     ]
 
+    blocked = {"task_id": task_id, "status": "FAILURE", "failure_reason": "mcp-only enforced: non-agents runner blocked"}
+    manifest_path.write_text(json.dumps(blocked), encoding="utf-8")
+    assert "CODEFLOW_ALLOW_CODEX_EXEC=1" in cli_command_helpers.describe_run_result(runs_root, run_id, repo)[-1]
+
     _git(["branch", "-D", worktree_manager.branch_name(run_id, task_id)], repo)
     manifest_path.write_text(json.dumps({"task_id": task_id, "status": "SUCCESS"}), encoding="utf-8")
     assert cli_command_helpers.describe_run_result(runs_root, run_id, repo)[1].startswith("branch=none")

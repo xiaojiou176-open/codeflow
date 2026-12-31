@@ -350,7 +350,7 @@ class Orchestrator:
             )
 
         if mcp_only and runner_name != "agents" and not mock_mode and not allow_codex_exec:
-            failure_reason = "mcp-only enforced: non-agents runner blocked (set CODEFLOW_ALLOW_CODEX_EXEC=1 to run the codex CLI)"
+            failure_reason = "mcp-only enforced: non-agents runner blocked"
             _append_run_event(
                 store,
                 run_id,
