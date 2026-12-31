@@ -30,6 +30,8 @@ const DROPPED_RESPONSE_HEADERS = new Set([
 
 const ALLOWED_METHODS = new Set(["GET", "HEAD", "POST"]);
 
+const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 export function resolveProxyTargetBase(env: Record<string, string | undefined> = process.env): string {
   const serverOnly = String(env.CODEFLOW_API_BASE || "").trim();
   return (serverOnly || resolveDashboardApiBase()).replace(/\/+$/, "");
@@ -39,14 +41,39 @@ export function resolveProxyToken(env: Record<string, string | undefined> = proc
   return String(env.CODEFLOW_API_TOKEN || env.CODEFLOW_E2E_API_TOKEN || "").trim();
 }
 
-function sameOrigin(request: Request): boolean {
+/**
+ * The proxy lends out the server's API token, so it only answers a browser that
+ * reached the dashboard by a local name. This stops DNS-rebinding pages, which
+ * reach 127.0.0.1 under their own host name. Add other names with
+ * CODEFLOW_DASHBOARD_ALLOWED_HOSTS (comma separated).
+ */
+function allowedHost(request: Request, env: Record<string, string | undefined>): string | null {
+  const host = request.headers.get("host") || new URL(request.url).host;
+  const extra = String(env.CODEFLOW_DASHBOARD_ALLOWED_HOSTS || "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  try {
+    const { hostname } = new URL(`http://${host}`);
+    return LOOPBACK_HOSTNAMES.has(hostname) || extra.includes(hostname) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Browsers set Sec-Fetch-Site and Origin themselves; page scripts cannot forge them. */
+function fromThisDashboard(request: Request, host: string, method: string): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") {
+    return false;
+  }
   const origin = request.headers.get("origin");
   if (!origin) {
-    // Browsers always send Origin on cross-origin POSTs; same-origin fetches may omit it.
-    return true;
+    // Browsers send Origin with every POST, including same-origin ones.
+    return method === "GET" || method === "HEAD";
   }
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    return new URL(origin).host === host;
   } catch {
     return false;
   }
@@ -71,11 +98,12 @@ export async function proxyToOrchestrator(
   if (pathSegments.length === 0 || pathSegments[0] !== "api" || pathSegments.some((part) => part === ".." || part === "")) {
     return jsonError(404, "not found");
   }
-  if (method !== "GET" && method !== "HEAD" && !sameOrigin(request)) {
-    return jsonError(403, "cross-origin request refused");
+  const env = options.env ?? process.env;
+  const host = allowedHost(request, env);
+  if (!host || !fromThisDashboard(request, host, method)) {
+    return jsonError(403, "request refused: not from this dashboard");
   }
 
-  const env = options.env ?? process.env;
   const incoming = new URL(request.url);
   const target = `${resolveProxyTargetBase(env)}/${pathSegments.map(encodeURIComponent).join("/")}${incoming.search}`;
 
