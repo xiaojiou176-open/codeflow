@@ -19,6 +19,19 @@ def _is_task_result(payload: dict[str, Any]) -> bool:
     return required.issubset(payload.keys())
 
 
+# Shape the runner reads back from codex's final message. OpenAI strict mode requires every
+# property in "required" and additionalProperties=false (task_result.v1.json fails both).
+_WORKER_OUTPUT_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["status", "summary"],
+    "properties": {
+        "status": {"type": "string", "enum": ["SUCCESS", "FAILED", "BLOCKED"]},
+        "summary": {"type": "string"},
+    },
+}
+
+
 def _resolve_resume_id(contract: dict[str, Any]) -> str | None:
     return runner_common.resolve_assigned_thread_id(contract, "codex_thread_id")
 
@@ -90,7 +103,7 @@ def _resolve_model() -> str | None:
 
 def _use_output_schema() -> bool:
     raw = os.getenv("CODEFLOW_CODEX_USE_OUTPUT_SCHEMA", "").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
+    return raw not in {"0", "false", "no", "off"}
 
 
 def _exec_timeout_sec() -> int:
@@ -234,24 +247,16 @@ class CodexRunner:
         cmd = ["codex"]
         if profile:
             cmd.extend(["--profile", profile])
+        # `--sandbox` goes before the subcommand: `codex exec resume` does not accept it.
+        cmd.extend(["exec", *_codex_flags(contract)])
         if resume_id:
-            cmd.extend(
-                [
-                    "exec",
-                    "resume",
-                    resume_id,
-                    "--json",
-                ]
-            )
-        else:
-            cmd.extend(
-                [
-                    "exec",
-                    "--json",
-                ]
-            )
+            cmd.extend(["resume", resume_id])
+        cmd.append("--json")
         if use_output_schema:
-            cmd.extend(["--output-schema", str(schema_path)])
+            output_schema_path = self._store.write_artifact(
+                run_id, "codex_output_schema.json", json.dumps(_WORKER_OUTPUT_SCHEMA, indent=2)
+            ).resolve()
+            cmd.extend(["--output-schema", str(output_schema_path)])
         else:
             self._store.append_event(
                 run_id,
@@ -259,16 +264,13 @@ class CodexRunner:
                     "level": "WARN",
                     "event": "CODEX_OUTPUT_SCHEMA_DISABLED",
                     "run_id": run_id,
-                    "meta": {
-                        "schema_path": str(schema_path),
-                        "env": "CODEFLOW_CODEX_USE_OUTPUT_SCHEMA",
-                    },
+                    "meta": {"env": "CODEFLOW_CODEX_USE_OUTPUT_SCHEMA"},
                 },
             )
         if model:
             cmd.extend(["--model", model])
-        cmd.extend(_codex_flags(contract))
-        cmd.append(instruction)
+        # `--` keeps an instruction that starts with "-" (a list, say) from being read as a flag.
+        cmd.extend(["--", instruction])
         self._store.append_event(
             run_id,
             {
@@ -279,9 +281,11 @@ class CodexRunner:
             },
         )
 
+        # codex exec appends a piped stdin to the prompt and waits for EOF, so give it none.
         proc = subprocess.Popen(
             cmd,
             cwd=worktree_path,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

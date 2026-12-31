@@ -18,13 +18,7 @@ def _write_frontdoor_fixture(root: Path) -> None:
     (root / "docs" / "use-cases").mkdir(parents=True, exist_ok=True)
     (root / "docs" / "compatibility").mkdir(parents=True, exist_ok=True)
 
-    (root / "README.md").write_text(
-        """
-        Machine-readable proof ledgers now stay in repo-owned machine paths.
-        The public reading path stays on the use-cases page instead of raw ledger files or `docs/README.md`.
-        """,
-        encoding="utf-8",
-    )
+    (root / "README.md").write_text("# CodeFlow\n", encoding="utf-8")
     (root / "docs" / "README.md").write_text(
         """
         This file is not the public proof router.

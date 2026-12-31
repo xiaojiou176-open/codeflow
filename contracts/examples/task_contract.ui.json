@@ -2,12 +2,12 @@
   "task_id": "task_ui_example",
   "owner_agent": {
     "role": "WORKER",
-    "agent_id": "codeflow-worker-1",
+    "agent_id": "agent-1",
     "codex_thread_id": ""
   },
   "assigned_agent": {
     "role": "WORKER",
-    "agent_id": "codeflow-worker-1",
+    "agent_id": "agent-1",
     "codex_thread_id": ""
   },
   "inputs": {
@@ -49,7 +49,7 @@
     "retry_backoff_sec": 3
   },
   "rollback": {
-    "strategy": "git_reset_hard",
+    "strategy": "worktree_drop",
     "baseline_ref": "HEAD"
   },
   "evidence_links": [],

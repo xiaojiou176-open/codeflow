@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -237,3 +238,39 @@ def run_temporal_worker() -> None:
 
 def serve_api(*, api_app: Any, uvicorn_module: Any, host: str, port: int) -> None:
     uvicorn_module.run(api_app, host=host, port=port, reload=False)
+
+
+def describe_run_result(runs_root: Path, run_id: str, repo_root: Path) -> tuple[bool, list[str]]:
+    """Success flag and lines the `run` command prints after a run: status, and the kept branch if any."""
+    from codeflow_orch.worktrees import manager as worktree_manager
+
+    manifest_path = runs_root / run_id / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return False, ["status=FAILURE", "reason=could not read run manifest"]
+    status = str(manifest.get("status") or "FAILURE")
+    lines = [f"status={status}"]
+    reason = str(manifest.get("failure_reason") or "")
+    if reason and status != "SUCCESS":
+        lines.append(f"reason={reason}")
+    if reason.startswith("mcp-only enforced"):
+        lines.append("hint=to run the codex CLI, set CODEFLOW_ALLOW_CODEX_EXEC=1")
+    task_id = str(manifest.get("task_id") or "")
+    if status != "SUCCESS":
+        return False, lines
+    branch = worktree_manager.branch_name(run_id, task_id)
+    check = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    expected = (manifest.get("repo") or {}).get("final_ref")
+    if not task_id or check.returncode or not expected or check.stdout.strip() != expected:
+        return False, [
+            "status=FAILURE",
+            "reason=result branch missing or does not match manifest",
+            f"patch={runs_root / run_id / 'patch.diff'}",
+        ]
+    return True, [*lines, f"branch={branch}"]

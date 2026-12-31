@@ -107,6 +107,10 @@ python_venv_needs_rebuild() {
   if ! "$venv_root/bin/python" -V >/dev/null 2>&1; then
     return 0
   fi
+  if [[ -z "${CODEFLOW_BOOTSTRAP_PYTHON:-}" ]] && ! codeflow_python_is_supported "$venv_root/bin/python"; then
+    echo "ℹ️  rebuilding $venv_root: it uses Python $(codeflow_python_minor_version "$venv_root/bin/python" || echo '?'), supported: ${CODEFLOW_SUPPORTED_PYTHON_MINORS}" >&2
+    return 0
+  fi
   return 1
 }
 
@@ -153,10 +157,7 @@ if [[ "$need_python_venv" -eq 1 ]]; then
   if python_venv_needs_rebuild "$local_venv_root"; then
     rm -rf "$local_venv_root"
   fi
-  bootstrap_python_bin="$(codeflow_bootstrap_python_bin)" || {
-    echo "❌ bootstrap requires python3 (or CODEFLOW_BOOTSTRAP_PYTHON) to create the managed toolchain" >&2
-    exit 1
-  }
+  bootstrap_python_bin="$(codeflow_bootstrap_python_bin)" || exit 1
   "$bootstrap_python_bin" -m venv "$local_venv_root"
   normalize_python_entrypoints "$local_venv_root"
 fi
@@ -166,10 +167,7 @@ if [[ "$need_python_deps" -eq 1 || "$need_playwright" -eq 1 || "$need_precommit_
   if python_venv_needs_rebuild "$local_venv_root"; then
     rm -rf "$local_venv_root"
     mkdir -p "$(dirname "$local_venv_root")"
-    bootstrap_python_bin="$(codeflow_bootstrap_python_bin)" || {
-      echo "❌ bootstrap requires python3 (or CODEFLOW_BOOTSTRAP_PYTHON) to create the managed toolchain" >&2
-      exit 1
-    }
+    bootstrap_python_bin="$(codeflow_bootstrap_python_bin)" || exit 1
     "$bootstrap_python_bin" -m venv "$local_venv_root"
     normalize_python_entrypoints "$local_venv_root"
   fi

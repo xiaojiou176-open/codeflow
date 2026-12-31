@@ -30,30 +30,23 @@ def _is_runtime_artifact_untracked(path: str) -> bool:
     return normalized in {"patch.diff", "diff_name_only.txt", "mock_output.txt"}
 
 
-def collect_diff_text(worktree_path: Path) -> str:
-    base = git_allow_nonzero(["git", "diff"], cwd=worktree_path)
-    status = git(["git", "status", "--porcelain", "-uall"], cwd=worktree_path)
-    untracked = [
-        line[3:]
-        for line in status.splitlines()
-        if line.startswith("?? ") and not _is_runtime_artifact_untracked(line[3:])
-    ]
-    if not untracked:
-        if base and not base.endswith("\n"):
-            base += "\n"
-        return base
-    chunks = [base] if base else []
-    for rel in untracked:
-        rel = rel.strip()
-        if not rel:
+def collect_diff_text(worktree_path: Path, baseline: str = "HEAD") -> str:
+    """Recovery path when a tree could not be written, including staged and committed edits."""
+    options = ["git", "diff", "--binary", "--no-ext-diff", "--no-textconv"]
+    chunks = [subprocess.check_output([*options, baseline, "--"], cwd=worktree_path)]
+    names = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=worktree_path
+    )
+    for name in os.fsdecode(names).split("\0"):
+        if not name or _is_runtime_artifact_untracked(name):
             continue
-        diff = git_allow_nonzero(["git", "diff", "--no-index", "/dev/null", "--", rel], cwd=worktree_path)
-        if diff.strip():
-            chunks.append(diff)
-    text = "\n".join(chunks)
-    if text and not text.endswith("\n"):
-        text += "\n"
-    return text
+        result = subprocess.run(
+            [*options, "--no-index", "--", os.devnull, name], cwd=worktree_path, capture_output=True
+        )
+        if result.returncode not in (0, 1):
+            result.check_returncode()
+        chunks.append(result.stdout)
+    return b"".join(chunks).decode("utf-8", errors="surrogateescape")
 
 
 def baseline_commit(repo_root: Path) -> str:

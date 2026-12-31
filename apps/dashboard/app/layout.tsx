@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import DashboardShellChrome from "../components/DashboardShellChrome";
 import WebVitalsBridge from "../components/WebVitalsBridge";
+import { resolveProxyOperatorRole } from "../lib/apiProxy";
 import "./globals.css";
 import { normalizeUiLocale, UI_LOCALE_STORAGE_KEY, type UiLocale } from "@codeflow/frontend-shared/uiLocale";
 
@@ -47,7 +48,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           } as CSSProperties
         }
       >
-        <WebVitalsBridge />
+        {/* Web vitals are a write to the API, so a read-only dashboard doesn't send them. */}
+        {resolveProxyOperatorRole() ? <WebVitalsBridge /> : null}
         <DashboardShellChrome initialLocale={initialLocale}>{children}</DashboardShellChrome>
       </body>
     </html>

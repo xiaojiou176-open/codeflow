@@ -169,10 +169,11 @@ def test_cli_run_and_run_chain(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(cli, "release_lock", _fake_release)
     result_force = runner.invoke(app, ["run", str(contract_path), "--mock", "--force-unlock"])
-    assert result_force.exit_code == 0
+    assert result_force.exit_code == 1
+    assert "force unlock requires approval" in result_force.output
     assert force_called["ok"] is True
 
-    run_id = result.output.strip().split("run_id=")[-1]
+    run_id = next(line[7:] for line in result.output.splitlines() if line.startswith("run_id="))
     manifest_path = runs_root / run_id / "manifest.json"
     assert manifest_path.exists()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

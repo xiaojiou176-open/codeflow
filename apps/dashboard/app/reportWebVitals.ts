@@ -1,12 +1,7 @@
 import type { NextWebVitalsMetric } from "next/app";
-import { resolveDashboardApiBase } from "../lib/env";
+import { BROWSER_API_PROXY_PATH } from "../lib/apiProxyPath";
 
-const DEFAULT_API_BASE = "http://127.0.0.1:18180";
 const PAGE_VIEW_ID_KEY = "codeflow_rum_page_view_id";
-
-function resolveApiBase(): string {
-  return resolveDashboardApiBase() || DEFAULT_API_BASE;
-}
 
 function safeNowIso(): string {
   try {
@@ -45,7 +40,8 @@ export function reportWebVitals(metric: NextWebVitalsMetric): void {
     return;
   }
 
-  const endpoint = `${resolveApiBase()}/api/rum/web-vitals`;
+  // Through the same-origin proxy, which adds the API token on the server.
+  const endpoint = `${window.location.origin}${BROWSER_API_PROXY_PATH}/api/rum/web-vitals`;
   const payload = {
     ...metric,
     ts: safeNowIso(),

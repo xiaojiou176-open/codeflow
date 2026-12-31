@@ -639,7 +639,7 @@ def finalize_run(
 
     if isinstance(manifest.get("repo"), dict):
         manifest["repo"]["baseline_ref"] = baseline_ref or manifest["repo"].get("baseline_ref") or "UNKNOWN"
-        if head_ref:
+        if status == "SUCCESS" and head_ref:
             manifest["repo"]["final_ref"] = head_ref
 
     task_role = manifest_task_role_fn(contract.get("assigned_agent", {}) if isinstance(contract, dict) else None)
@@ -764,8 +764,33 @@ def finalize_execute_task_run(
 ) -> None:
     if locked:
         release_lock(allowed_paths)
+    kept_branch = ""
+    kept_commit = ""
+    if status == "SUCCESS" and worktree_path is None:
+        status = "FAILURE"
+        failure_reason = "result branch failed: missing worktree"
     if worktree_path is not None:
-        worktree_manager.remove_worktree(run_id, task_id)
+        if status == "SUCCESS":
+            try:
+                kept_branch, kept_commit = _keep_result_branch(
+                    run_id, task_id, worktree_path, diff_gate_result, baseline_ref
+                )
+                head_ref = kept_commit
+            except Exception as exc:  # noqa: BLE001
+                status = "FAILURE"
+                failure_reason = f"result branch failed: {exc}"
+                store.append_event(
+                    run_id,
+                    {
+                        "level": "ERROR",
+                        "event": "RESULT_BRANCH_FAILED",
+                        "run_id": run_id,
+                        "meta": {"branch": worktree_manager.branch_name(run_id, task_id), "error": str(exc)},
+                    },
+                )
+                worktree_manager.remove_worktree(run_id, task_id)
+        else:
+            worktree_manager.remove_worktree(run_id, task_id)
     store.clear_active_contract(run_id)
     finalize_run(
         store=store,
@@ -814,4 +839,58 @@ def finalize_execute_task_run(
         artifact_refs_from_hashes_fn=artifact_refs.artifact_refs_from_hashes,
         write_manifest_fn=write_manifest,
         notify_run_completed_fn=notify_run_completed,
+    )
+    if kept_branch:
+        _settle_result_branch(store, run_id, task_id, kept_branch, kept_commit, manifest)
+
+
+def _keep_result_branch(
+    run_id: str,
+    task_id: str,
+    worktree_path: Path,
+    diff_gate_result: dict[str, Any] | None,
+    baseline_ref: str,
+) -> tuple[str, str]:
+    branch = worktree_manager.branch_name(run_id, task_id)
+    gate = diff_gate_result or {}
+    tree = str(gate.get("result_tree") or "")
+    if not gate.get("ok") or not tree:
+        raise RuntimeError("the reviewed tree was not recorded")
+    commit = worktree_manager.commit_snapshot(
+        worktree_path, branch, tree, f"codeflow: {task_id} (run {run_id})", baseline_ref
+    )
+    worktree_manager.verify_result_branch(worktree_path, branch, commit, tree)
+    worktree_manager.remove_worktree(run_id, task_id, keep_branch=True)
+    return branch, commit
+
+
+def _settle_result_branch(
+    store: RunStore,
+    run_id: str,
+    task_id: str,
+    branch: str,
+    commit: str,
+    manifest: dict[str, Any],
+) -> None:
+    """Keep the branch only if the run is still SUCCESS after the final checks."""
+    if manifest.get("status") == "SUCCESS":
+        store.append_event(
+            run_id,
+            {
+                "level": "INFO",
+                "event": "RESULT_BRANCH_KEPT",
+                "run_id": run_id,
+                "meta": {"branch": branch, "commit": commit},
+            },
+        )
+        return
+    worktree_manager.delete_branch(run_id, task_id)
+    store.append_event(
+        run_id,
+        {
+            "level": "INFO",
+            "event": "RESULT_BRANCH_DROPPED",
+            "run_id": run_id,
+            "meta": {"branch": branch, "status": manifest.get("status")},
+        },
     )

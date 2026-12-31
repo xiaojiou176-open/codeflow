@@ -81,19 +81,13 @@ def prepare_execution_setup(
     runner_name = runtime_runner or os.getenv("CODEFLOW_RUNNER", "agents").strip().lower()
     allow_codex_exec = allow_codex_exec_fn()
     parent_task_id = str(contract.get("parent_task_id", "")).strip()
-    diagnostic_root_override = os.getenv("CODEFLOW_DIAGNOSTIC_RUNS_ROOT", "").strip()
-    runs_root_override = os.getenv("CODEFLOW_RUNS_ROOT", "").strip()
-    diagnostic_mode = (
-        runner_name == "codex"
-        and allow_codex_exec
-        and not parent_task_id
-        and (bool(diagnostic_root_override) or not bool(runs_root_override))
-        and (not mock_mode or bool(diagnostic_root_override))
-    )
+    # Opt-in only: by default every run goes to the normal runs root, where `run`, `replay`
+    # and the dashboard look for it.
+    diagnostic_root = os.getenv("CODEFLOW_DIAGNOSTIC_RUNS_ROOT", "").strip()
+    diagnostic_mode = runner_name == "codex" and allow_codex_exec and not parent_task_id and bool(diagnostic_root)
     if diagnostic_mode:
-        raw_root = diagnostic_root_override or ".runtime-cache/codeflow/runs_diagnostic"
-        diagnostic_root = Path(raw_root) if raw_root else Path(".runtime-cache/codeflow/runs_diagnostic")
-        store = run_store_cls(runs_root=diagnostic_root)
+        # Absolute, like the default runs root: artifact paths are resolved and made relative to it.
+        store = run_store_cls(runs_root=(repo_root / diagnostic_root).resolve())
 
     task_id = contract.get("task_id", "task")
     run_id = store.create_run(task_id)
@@ -256,6 +250,12 @@ def run_execution_pipeline(
     state = ExecutionRuntimeState()
     try:
         baseline_commit = baseline_commit_fn(repo_root)
+        requested = resolve_baseline_ref_fn(contract, baseline_commit)
+        if requested != baseline_commit:
+            baseline_commit = git_fn(
+                ["git", "rev-parse", "--verify", "--end-of-options", f"{requested}^{{commit}}"],
+                cwd=repo_root,
+            )
     except Exception as exc:  # noqa: BLE001
         state.failure_reason = f"baseline_commit_missing: {exc}"
         store.append_event(
@@ -270,7 +270,7 @@ def run_execution_pipeline(
         state_writer.persist(failure_reason=state.failure_reason, write_signature=True)
         return state
 
-    state.baseline_ref = resolve_baseline_ref_fn(contract, baseline_commit)
+    state.baseline_ref = baseline_commit
     rollback = contract.get("rollback", {})
     if isinstance(rollback, dict):
         rollback["baseline_ref"] = state.baseline_ref
@@ -447,6 +447,11 @@ def run_execution_pipeline(
             state.runner_summary = "Browser-native public task pipeline completed successfully."
         else:
             state.runner_summary = "Search pipeline completed successfully."
+        # Tool-only tasks produce reports, with no code changes to publish.
+        state.diff_gate_result = {
+            "ok": True, "changed_files": [],
+            "result_tree": git_fn(["git", "rev-parse", f"{baseline_commit}^{{tree}}"], cwd=repo_root),
+        }
         state.status = "SUCCESS"
         return state
 

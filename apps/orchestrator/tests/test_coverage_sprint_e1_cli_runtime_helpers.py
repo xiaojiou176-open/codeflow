@@ -239,7 +239,8 @@ def test_cli_force_unlock_fail_closed_and_env_restore(tmp_path: Path, monkeypatc
     monkeypatch.setenv("CODEFLOW_RUNNER", "previous-runner")
     monkeypatch.setenv("CODEFLOW_FORCE_UNLOCK", "previous-unlock")
     run_result = runner.invoke(app, ["run", str(contract_path), "--mock", "--runner", "codex"])
-    assert run_result.exit_code == 0
+    assert run_result.exit_code == 1
+    assert "could not read run manifest" in run_result.output
     assert "run_id=run_env_restore" in run_result.output
     assert os.getenv("CODEFLOW_RUNNER") == "previous-runner"
     assert os.getenv("CODEFLOW_FORCE_UNLOCK") == "previous-unlock"

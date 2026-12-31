@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactElement } from "react";
-import { DEFAULT_UI_LOCALE, getUiCopy, type UiLocale } from "@codeflow/frontend-shared/uiCopy";
-import { Badge } from "./ui/badge";
+import { DEFAULT_UI_LOCALE, type UiLocale } from "@codeflow/frontend-shared/uiCopy";
 
 type NavItem = {
   href: string;
@@ -17,34 +16,92 @@ type NavSection = {
   items: NavItem[];
 };
 
+// Dashboard-only nav copy in plain words (see GLOSSARY.md). Kept here rather
+// than in the shared uiCopy package so the desktop app is not affected.
+const NAV_COPY = {
+  en: {
+    ariaLabel: "Dashboard navigation",
+    primary: "Main",
+    advanced: "More tools",
+    labels: {
+      overview: "Home",
+      pm: "Plan a task",
+      planner: "Plans",
+      commandTower: "Sessions",
+      workflows: "Workflows",
+      runs: "Runs",
+      approvals: "Approvals",
+      agents: "Agents",
+      contracts: "Task files",
+      search: "Search",
+      events: "All logs",
+      reviews: "Reviews",
+      diffGate: "Path checks",
+      tests: "Tests",
+      policies: "Policies",
+      locks: "Locks",
+      worktrees: "Worktrees",
+    },
+  },
+  "zh-CN": {
+    ariaLabel: "控制台导航",
+    primary: "常用",
+    advanced: "更多工具",
+    labels: {
+      overview: "首页",
+      pm: "规划任务",
+      planner: "计划",
+      commandTower: "会话",
+      workflows: "工作流",
+      runs: "运行记录",
+      approvals: "审批",
+      agents: "Agents",
+      contracts: "Task files",
+      search: "搜索",
+      events: "全部 logs",
+      reviews: "评审",
+      diffGate: "路径检查",
+      tests: "测试",
+      policies: "策略",
+      locks: "锁",
+      worktrees: "Worktrees",
+    },
+  },
+} as const;
+
+export function navCopy(locale: UiLocale) {
+  return locale === "zh-CN" ? NAV_COPY["zh-CN"] : NAV_COPY.en;
+}
+
 function buildNavSections(locale: UiLocale): NavSection[] {
-  const uiCopy = getUiCopy(locale);
+  const copy = navCopy(locale);
+  const labels = copy.labels;
   return [
     {
-      title: uiCopy.dashboard.sectionPrimary,
+      title: copy.primary,
       items: [
-        { href: "/", label: uiCopy.dashboard.labels.overview, icon: "grid" },
-        { href: "/pm", label: uiCopy.dashboard.labels.pmIntake, icon: "message" },
-        { href: "/planner", label: uiCopy.dashboard.labels.planner, icon: "map" },
-        { href: "/command-tower", label: uiCopy.dashboard.labels.commandTower, icon: "tower" },
-        { href: "/workflows", label: uiCopy.dashboard.labels.workflowCases, icon: "workflow" },
-        { href: "/runs", label: uiCopy.dashboard.labels.runs, icon: "play" },
-        { href: "/god-mode", label: uiCopy.dashboard.labels.quickApproval, icon: "zap" },
-        { href: "/agents", label: uiCopy.dashboard.labels.agents, icon: "bot" },
-        { href: "/contracts", label: uiCopy.dashboard.labels.contracts, icon: "file" },
+        { href: "/", label: labels.overview, icon: "grid" },
+        { href: "/runs", label: labels.runs, icon: "play" },
+        { href: "/contracts", label: labels.contracts, icon: "file" },
+        { href: "/pm", label: labels.pm, icon: "message" },
+        { href: "/planner", label: labels.planner, icon: "map" },
+        { href: "/command-tower", label: labels.commandTower, icon: "tower" },
+        { href: "/workflows", label: labels.workflows, icon: "workflow" },
+        { href: "/god-mode", label: labels.approvals, icon: "zap" },
+        { href: "/agents", label: labels.agents, icon: "bot" },
       ],
     },
     {
-      title: uiCopy.dashboard.sectionAdvanced,
+      title: copy.advanced,
       items: [
-        { href: "/search", label: uiCopy.dashboard.labels.search, icon: "search" },
-        { href: "/events", label: uiCopy.dashboard.labels.events, icon: "activity" },
-        { href: "/reviews", label: uiCopy.dashboard.labels.reviews, icon: "check" },
-        { href: "/diff-gate", label: uiCopy.dashboard.labels.diffGate, icon: "shield" },
-        { href: "/tests", label: uiCopy.dashboard.labels.tests, icon: "test" },
-        { href: "/policies", label: uiCopy.dashboard.labels.policies, icon: "lock" },
-        { href: "/locks", label: uiCopy.dashboard.labels.locks, icon: "key" },
-        { href: "/worktrees", label: uiCopy.dashboard.labels.worktrees, icon: "tree" },
+        { href: "/search", label: labels.search, icon: "search" },
+        { href: "/events", label: labels.events, icon: "activity" },
+        { href: "/reviews", label: labels.reviews, icon: "check" },
+        { href: "/diff-gate", label: labels.diffGate, icon: "shield" },
+        { href: "/tests", label: labels.tests, icon: "test" },
+        { href: "/policies", label: labels.policies, icon: "lock" },
+        { href: "/locks", label: labels.locks, icon: "key" },
+        { href: "/worktrees", label: labels.worktrees, icon: "tree" },
       ],
     },
   ];
@@ -169,65 +226,46 @@ type AppNavProps = {
 
 export default function AppNav({ locale = DEFAULT_UI_LOCALE, compact = false }: AppNavProps) {
   const pathname = usePathname() || "/";
-  const uiCopy = getUiCopy(locale);
+  const copy = navCopy(locale);
   const navSections = buildNavSections(locale);
-  const visibleSections = compact
-    ? navSections.filter((section) => section.title === uiCopy.dashboard.sectionPrimary)
-    : navSections;
+  const visibleSections = compact ? navSections.filter((section) => section.title === copy.primary) : navSections;
+
+  const renderItems = (items: NavItem[]) => (
+    <ul className="sidebar-list">
+      {items.map((item) => {
+        const isCurrent = isActive(pathname, item.href);
+        return (
+          <li key={item.href}>
+            <Link
+              href={item.href}
+              aria-current={isCurrent ? "page" : undefined}
+              className={`sidebar-link ${isCurrent ? "is-active" : ""}`}
+              title={compact ? item.label : undefined}
+            >
+              {ICON_MAP[item.icon] || null}
+              <span className="sidebar-link-label">{item.label}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
-    <nav className="sidebar-nav" aria-label={uiCopy.dashboard.navigationAriaLabel}>
+    <nav className="sidebar-nav" aria-label={copy.ariaLabel}>
       {visibleSections.map((section) => (
         <section key={section.title} className="sidebar-section">
-          {section.title === uiCopy.dashboard.sectionAdvanced ? (
-            <details
-              className="sidebar-section-details"
-              open={section.items.some((item) => isActive(pathname, item.href))}
-            >
+          {section.title === copy.advanced ? (
+            <details className="sidebar-section-details" open={section.items.some((item) => isActive(pathname, item.href))}>
               <summary className="sidebar-section-summary">
                 <span className="sidebar-section-title">{section.title}</span>
-                <Badge>{uiCopy.dashboard.lowFrequencyToolsLabel} {section.items.length}</Badge>
               </summary>
-              <ul className="sidebar-list">
-                {section.items.map((item) => {
-                  const isCurrent = isActive(pathname, item.href);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={isCurrent ? "page" : undefined}
-                        className={`sidebar-link ${isCurrent ? "is-active" : ""}`}
-                        title={compact ? item.label : undefined}
-                      >
-                        {ICON_MAP[item.icon] || null}
-                        <span className="sidebar-link-label">{item.label}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              {renderItems(section.items)}
             </details>
           ) : (
             <>
               <h2 className="sidebar-section-title">{section.title}</h2>
-              <ul className="sidebar-list">
-                {section.items.map((item) => {
-                  const isCurrent = isActive(pathname, item.href);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={isCurrent ? "page" : undefined}
-                        className={`sidebar-link ${isCurrent ? "is-active" : ""}`}
-                        title={compact ? item.label : undefined}
-                      >
-                        {ICON_MAP[item.icon] || null}
-                        <span className="sidebar-link-label">{item.label}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              {renderItems(section.items)}
             </>
           )}
         </section>

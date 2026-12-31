@@ -77,19 +77,11 @@ def free_port() -> int:
 
 
 def _orchestrator_cli_cmd(repo_root: Path, *args: str) -> list[str]:
-    uv_bin = shutil.which("uv") or "uv"
-    requirements_path = repo_root / "apps" / "orchestrator" / "requirements.txt"
-    return [
-        uv_bin,
-        "run",
-        "--no-project",
-        "--with-requirements",
-        str(requirements_path),
-        "python",
-        "-m",
-        "codeflow_orch.cli",
-        *args,
-    ]
+    return [sys.executable, "-m", "codeflow_orch.cli", *args]
+
+
+def launch_browser(playwright):
+    return playwright.chromium.launch(headless=True, executable_path=os.getenv("CODEFLOW_E2E_CHROMIUM"))
 
 
 def _repo_root_from_env(env: dict[str, str]) -> Path:
@@ -206,11 +198,11 @@ def start_api(repo_root: Path, env: dict[str, str], log_path: Path) -> tuple[Man
 def start_ui(repo_root: Path, env: dict[str, str], api_port: int, log_path: Path) -> tuple[ManagedProcess, int]:
     ui_port = free_port()
     ui_env = dict(env)
-    ui_env["NEXT_PUBLIC_CODEFLOW_API_BASE"] = f"http://127.0.0.1:{api_port}"
+    ui_env["CODEFLOW_API_BASE"] = f"http://127.0.0.1:{api_port}"
     # Isolate Next.js dev lock/artifacts per E2E process to avoid cross-stage lock contention.
     next_dist_dir = f".next-e2e-{ui_port}"
     ui_env["NEXT_DIST_DIR"] = next_dist_dir
-    ui_cmd = ["npm", "run", "dev", "--", "--port", str(ui_port)]
+    ui_cmd = ["node", "node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", str(ui_port)]
 
     lock_file = _acquire_ui_lock(repo_root)
     dashboard_dir = repo_root / "apps" / "dashboard"
@@ -240,13 +232,13 @@ def start_ui(repo_root: Path, env: dict[str, str], api_port: int, log_path: Path
     return (proc, ui_port)
 
 
-def run_contract(repo: Path, env: dict[str, str], contract: dict[str, Any], tmp_path: Path) -> str:
+def run_contract(repo: Path, env: dict[str, str], contract: dict[str, Any], tmp_path: Path, *, expected_exit: int = 0) -> str:
     contract_path = tmp_path / "contract.json"
     contract_path.write_text(json.dumps(contract), encoding="utf-8")
     run_cmd = _orchestrator_cli_cmd(_repo_root_from_env(env), "run", str(contract_path), "--mock")
     result = subprocess.run(run_cmd, cwd=repo, env=env, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr)
+    if result.returncode != expected_exit:
+        raise RuntimeError(f"run exited {result.returncode}: {result.stdout}\n{result.stderr}")
     return parse_run_id(result.stdout)
 
 

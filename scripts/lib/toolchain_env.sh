@@ -64,19 +64,71 @@ codeflow_docker_buildx_cache_dir() {
   printf '%s\n' "${cache_root}/${sanitized}"
 }
 
+# Python minor versions the pinned lock (apps/orchestrator/uv.lock) installs on,
+# in the order bootstrap tries them. Newer interpreters (for example 3.15) fail
+# to build native wheels such as rpds-py.
+CODEFLOW_SUPPORTED_PYTHON_MINORS="${CODEFLOW_SUPPORTED_PYTHON_MINORS:-3.12 3.13 3.11}"
+
+codeflow_python_minor_version() {
+  local python_bin="${1:?python_bin required}"
+  "$python_bin" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null
+}
+
+codeflow_python_is_supported() {
+  local python_bin="${1:?python_bin required}"
+  local version minor
+  version="$(codeflow_python_minor_version "$python_bin")" || return 1
+  for minor in $CODEFLOW_SUPPORTED_PYTHON_MINORS; do
+    if [[ "$version" == "$minor" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 codeflow_bootstrap_python_bin() {
-  if [[ -n "${CODEFLOW_BOOTSTRAP_PYTHON:-}" ]] && command -v "${CODEFLOW_BOOTSTRAP_PYTHON}" >/dev/null 2>&1; then
-    command -v "${CODEFLOW_BOOTSTRAP_PYTHON}"
-    return 0
+  local candidate minor name
+  if [[ -n "${CODEFLOW_BOOTSTRAP_PYTHON:-}" ]]; then
+    if candidate="$(command -v "${CODEFLOW_BOOTSTRAP_PYTHON}" 2>/dev/null)"; then
+      if ! codeflow_python_is_supported "$candidate"; then
+        echo "⚠️  CODEFLOW_BOOTSTRAP_PYTHON=${CODEFLOW_BOOTSTRAP_PYTHON} is Python $(codeflow_python_minor_version "$candidate" || echo '?'); supported: ${CODEFLOW_SUPPORTED_PYTHON_MINORS}. Using it anyway." >&2
+      fi
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+    echo "❌ CODEFLOW_BOOTSTRAP_PYTHON=${CODEFLOW_BOOTSTRAP_PYTHON} was not found on PATH" >&2
+    return 1
   fi
-  if command -v python3 >/dev/null 2>&1; then
-    command -v python3
-    return 0
+  for minor in $CODEFLOW_SUPPORTED_PYTHON_MINORS; do
+    if candidate="$(command -v "python${minor}" 2>/dev/null)" && codeflow_python_is_supported "$candidate"; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  for name in python3 python; do
+    if candidate="$(command -v "$name" 2>/dev/null)" && codeflow_python_is_supported "$candidate"; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  if command -v uv >/dev/null 2>&1; then
+    for minor in $CODEFLOW_SUPPORTED_PYTHON_MINORS; do
+      if candidate="$(uv python find --no-project "$minor" 2>/dev/null)" && [[ -n "$candidate" ]] \
+        && codeflow_python_is_supported "$candidate"; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
   fi
-  if command -v python >/dev/null 2>&1; then
-    command -v python
-    return 0
+  local found="none"
+  if candidate="$(command -v python3 2>/dev/null)"; then
+    found="python3 is $(codeflow_python_minor_version "$candidate" || echo 'unknown')"
   fi
+  {
+    echo "❌ no supported Python found (${found}). CodeFlow's pinned dependencies need Python ${CODEFLOW_SUPPORTED_PYTHON_MINORS// / or }."
+    echo "   Install one, for example:  uv python install 3.12   (or: brew install python@3.12)"
+    echo "   Then run bootstrap again, or point it at an interpreter:  CODEFLOW_BOOTSTRAP_PYTHON=/path/to/python3.12 bash scripts/bootstrap.sh python"
+  } >&2
   return 1
 }
 

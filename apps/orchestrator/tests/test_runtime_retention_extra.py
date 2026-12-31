@@ -263,6 +263,9 @@ def test_retention_report_space_bridge_reads_latest_space_audit(tmp_path: Path, 
 
 
 def test_machine_cache_retention_honors_policy_ttl_and_cap(tmp_path: Path, monkeypatch) -> None:
+    # Exercise TTL and capacity with an idle cache, independent of live Node processes.
+    # The next test supplies an active process and checks that its cache is protected.
+    monkeypatch.setattr(space_governance_module, "load_process_lines", lambda: [])
     _reset_config_state()
     repo_root = tmp_path / "repo"
     runtime_root = repo_root / ".runtime-cache" / "codeflow"

@@ -124,9 +124,12 @@ def find_registry_entry(registry: dict[str, Any] | None, agent: dict[str, Any]) 
 
 
 def resolve_codex_home(entry: dict[str, Any] | None, repo_root: Path) -> tuple[str | None, str]:
-    if not isinstance(entry, dict):
-        return None, "codex_home missing for assigned agent"
-    raw = entry.get("codex_home")
+    # CODEFLOW_CODEX_HOME pins the Codex account/login for a run, ahead of the role home in the registry.
+    raw = os.getenv("CODEFLOW_CODEX_HOME", "").strip()
+    if not raw:
+        if not isinstance(entry, dict):
+            return None, "codex_home missing for assigned agent"
+        raw = entry.get("codex_home")
     if not isinstance(raw, str) or not raw.strip():
         return None, "codex_home missing for assigned agent"
     expanded = os.path.expandvars(os.path.expanduser(raw.strip()))
@@ -136,7 +139,7 @@ def resolve_codex_home(entry: dict[str, Any] | None, repo_root: Path) -> tuple[s
     if not path.is_absolute():
         path = (repo_root / path).resolve()
     if not path.exists():
-        return None, f"codex_home not found: {path}"
+        return None, f"codex_home not found: {path} (set CODEFLOW_CODEX_HOME to your Codex home, usually $HOME/.codex)"
     if not path.is_dir():
         return None, f"codex_home not a directory: {path}"
     return str(path), ""

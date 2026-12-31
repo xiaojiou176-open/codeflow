@@ -10,16 +10,16 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
   const copy =
     locale === "zh-CN"
       ? {
-          fallback: "页面暂时没有加载成功",
-          title: "页面暂时没有加载成功",
-          description: "这张桌面的数据暂时没有读回来。先重新加载；如果还失败，再检查后端、登录状态和当前权限。",
+          fallback: "这个页面没有加载成功",
+          title: "这个页面没有加载成功",
+          description: "请重新加载。如果还是失败，请确认 CodeFlow API 正在运行，并且 Dashboard 用的是同一个 API token。",
           retry: "重新加载",
         }
       : {
-          fallback: "Page load failed",
-          title: "Page load failed",
-          description: "This desk could not read back its latest data. Reload first, then inspect backend health, auth, and permissions if it still fails.",
-          retry: "Retry load",
+          fallback: "This page did not load",
+          title: "This page did not load",
+          description: "Reload the page. If it still fails, check that the CodeFlow API is running and that the dashboard uses the same API token.",
+          retry: "Reload",
         };
   const safeMessage = sanitizeUiError(error, copy.fallback);
   console.error(`[dashboard-error-boundary] ${uiErrorDetail(error)}`);

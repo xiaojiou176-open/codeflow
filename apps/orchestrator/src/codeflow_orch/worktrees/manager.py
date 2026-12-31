@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import os
 import re
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 
@@ -18,12 +20,20 @@ _PROCESS_LOCK_GUARD = threading.Lock()
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
 
 
-def _run_git(args: list[str], repo_root: Path) -> subprocess.CompletedProcess[str]:
+def _run_git(
+    args: list[str],
+    repo_root: Path,
+    *,
+    env: dict[str, str] | None = None,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         args,
         cwd=repo_root,
         capture_output=True,
         text=True,
+        env=env,
+        input=stdin,
     )
 
 
@@ -109,7 +119,95 @@ def create_worktree(run_id: str, task_id: str, baseline_commit: str) -> Path:
         return worktree_path
 
 
-def remove_worktree(run_id: str, task_id: str) -> None:
+def branch_name(run_id: str, task_id: str) -> str:
+    """Name of the branch a run works on (and keeps, when the run succeeds)."""
+    return _branch_name(run_id, task_id)
+
+
+def _git_identity_args(worktree_path: Path) -> list[str]:
+    args: list[str] = []
+    for key, fallback in (("user.name", "CodeFlow"), ("user.email", "codeflow@localhost")):
+        current = _run_git(["git", "config", "--get", key], worktree_path)
+        if current.returncode != 0 or not current.stdout.strip():
+            args.extend(["-c", f"{key}={fallback}"])
+    return args
+
+
+def _git_line(args: list[str], cwd: Path) -> str:
+    result = _run_git(args, cwd)
+    _ensure_git_ok(result, args)
+    return result.stdout.strip()
+
+
+def snapshot_changes(worktree_path: Path, changed_files: list[str], baseline: str) -> str:
+    """Return a git tree of the starting commit plus `changed_files` as they are in the worktree now.
+
+    Taken right after the diff gate, so the result branch holds the reviewed
+    changes only and not files that acceptance tests write afterwards. Works in a
+    scratch index, so the worktree's own index stays untouched.
+    """
+    with tempfile.TemporaryDirectory(prefix="codeflow-index-") as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        paths = "".join(f"{name}\0" for name in changed_files)
+        for cmd, stdin in (
+            (["git", "read-tree", baseline], None),
+            (["git", "update-index", "--add", "--remove", "-z", "--stdin"], paths),
+            (["git", "write-tree"], None),
+        ):
+            result = _run_git(cmd, worktree_path, env=env, stdin=stdin)
+            _ensure_git_ok(result, cmd)
+        return result.stdout.strip()
+
+
+def snapshot_patch(worktree_path: Path, baseline: str, tree: str) -> str:
+    """Preserve trailing whitespace, CRLF and missing final newlines in the patch."""
+    return subprocess.check_output(
+        ["git", "diff", "--binary", "--no-ext-diff", "--no-textconv", baseline, tree, "--"],
+        cwd=worktree_path,
+    ).decode("utf-8", errors="surrogateescape")
+
+
+def commit_snapshot(worktree_path: Path, branch: str, tree: str, message: str, baseline: str) -> str:
+    """Publish only the reviewed tree, even if the runner or tests advanced HEAD."""
+    if not tree:
+        raise RuntimeError("missing reviewed tree")
+    commit = baseline
+    if tree != _git_line(["git", "rev-parse", f"{baseline}^{{tree}}"], worktree_path):
+        commit = _git_line(
+            ["git", *_git_identity_args(worktree_path), "commit-tree", "--no-gpg-sign", tree, "-p", baseline, "-m", message],
+            worktree_path,
+        )
+    ref = f"refs/heads/{branch}"
+    _git_line(["git", "update-ref", ref, commit], worktree_path)
+    return commit
+
+
+def verify_result_branch(worktree_path: Path, branch: str, commit: str, tree: str) -> None:
+    ref = f"refs/heads/{branch}"
+    if not commit or _git_line(["git", "rev-parse", "--verify", ref], worktree_path) != commit:
+        raise RuntimeError("result branch does not point to the delivered commit")
+    if _git_line(["git", "rev-parse", f"{commit}^{{tree}}"], worktree_path) != tree:
+        raise RuntimeError("result branch does not contain the reviewed tree")
+
+
+def delete_branch(run_id: str, task_id: str) -> None:
+    repo_root = _repo_root()
+    with _worktree_file_lock(repo_root):
+        _delete_branch_locked(repo_root, _branch_name(run_id, task_id))
+
+
+def _delete_branch_locked(repo_root: Path, branch: str) -> None:
+    cmd_branch = ["git", "branch", "-D", branch]
+    result = _run_git(cmd_branch, repo_root)
+    if result.returncode != 0 and _is_stale_worktree_metadata_error(result.stderr):
+        prune = _run_git(["git", "worktree", "prune"], repo_root)
+        _ensure_git_ok(prune, ["git", "worktree", "prune"])
+        result = _run_git(cmd_branch, repo_root)
+    if result.returncode != 0 and "not found" not in result.stderr:
+        _ensure_git_ok(result, cmd_branch)
+
+
+def remove_worktree(run_id: str, task_id: str, *, keep_branch: bool = False) -> None:
     cfg = load_config()
     repo_root = _repo_root()
     with _worktree_file_lock(repo_root):
@@ -133,14 +231,8 @@ def remove_worktree(run_id: str, task_id: str) -> None:
                 # Best-effort cleanup only; parent may still hold other task worktrees.
                 pass
 
-        cmd_branch = ["git", "branch", "-D", branch]
-        result = _run_git(cmd_branch, repo_root)
-        if result.returncode != 0 and _is_stale_worktree_metadata_error(result.stderr):
-            prune = _run_git(["git", "worktree", "prune"], repo_root)
-            _ensure_git_ok(prune, ["git", "worktree", "prune"])
-            result = _run_git(cmd_branch, repo_root)
-        if result.returncode != 0 and "not found" not in result.stderr:
-            _ensure_git_ok(result, cmd_branch)
+        if not keep_branch:
+            _delete_branch_locked(repo_root, branch)
 
 
 def list_worktrees() -> list[str]:

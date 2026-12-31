@@ -110,6 +110,8 @@ def test_codex_runner_helper_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CODEFLOW_CODEX_USE_OUTPUT_SCHEMA", "1")
     assert codex_mod._use_output_schema() is True
     monkeypatch.setenv("CODEFLOW_CODEX_USE_OUTPUT_SCHEMA", "")
+    assert codex_mod._use_output_schema() is True
+    monkeypatch.setenv("CODEFLOW_CODEX_USE_OUTPUT_SCHEMA", "0")
     assert codex_mod._use_output_schema() is False
 
 
@@ -222,6 +224,7 @@ def test_codex_runner_resume_profile_and_non_json_stream(
     monkeypatch.setenv("CODEFLOW_MCP_ONLY", "0")
     monkeypatch.setenv("CODEFLOW_CODEX_PROFILE", "profile-z")
     monkeypatch.setenv("CODEFLOW_CODEX_MODEL", "gpt-5.2-codex")
+    monkeypatch.setenv("CODEFLOW_CODEX_USE_OUTPUT_SCHEMA", "0")
 
     repo_root = Path(__file__).resolve().parents[3]
     schema_path = repo_root / "schemas" / "task_result.v1.json"
