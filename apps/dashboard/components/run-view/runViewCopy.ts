@@ -45,10 +45,10 @@ const EN = {
   approvalNeeded: "This run is waiting for your approval.",
   openApprovals: "Go to Approvals",
   checksTitle: "Checks",
-  checksIntro: "Commands from the task file that had to pass.",
+  checksIntro: "Test commands from the task file.",
   checkColumns: { name: "Name", command: "Command", exit: "Exit code", result: "Result" },
   checksEmpty: "No checks were recorded.",
-  checkResult: { passed: "Passed", failed: "Failed", notRun: "Not run" },
+  checkResult: { passed: "Passed", failed: "Failed", notRun: "Not run", unrecorded: "No result recorded" },
   changesTitle: "Changes",
   changesEmpty: "The saved patch is empty.",
   changesPending: "No patch saved yet.",
@@ -66,7 +66,7 @@ const EN = {
   loading: "Loading…",
   partialWarning: (what: string) => `Some parts of this run could not be loaded (${what}). Reload the page to try again.`,
   partError: (what: string) => `Could not load the ${what}.`,
-  parts: { summary: "summary", logs: "logs", changes: "changes", checks: "checks", reports: "reports" },
+  parts: { summary: "summary", logs: "logs", changes: "changes", checks: "checks", reports: "reports", runs: "list of runs" },
 };
 
 export type RunViewCopy = typeof EN;
@@ -114,10 +114,10 @@ const ZH: RunViewCopy = {
   approvalNeeded: "这次运行在等你审批。",
   openApprovals: "去审批页",
   checksTitle: "检查",
-  checksIntro: "task file 里要求必须通过的命令。",
+  checksIntro: "task file 里的测试命令。",
   checkColumns: { name: "名称", command: "命令", exit: "退出码", result: "结果" },
   checksEmpty: "没有记录到检查项。",
-  checkResult: { passed: "通过", failed: "未通过", notRun: "没有运行" },
+  checkResult: { passed: "通过", failed: "未通过", notRun: "没有运行", unrecorded: "没有结果记录" },
   changesTitle: "改动",
   changesEmpty: "保存的 patch 是空的。",
   changesPending: "还没有保存 patch。",
@@ -135,7 +135,7 @@ const ZH: RunViewCopy = {
   loading: "读取中…",
   partialWarning: (what: string) => `这次运行有部分内容没读到（${what}）。请刷新页面重试。`,
   partError: (what: string) => `没有读到${what}。`,
-  parts: { summary: "概要", logs: "logs", changes: "改动", checks: "检查", reports: "报告" },
+  parts: { summary: "概要", logs: "logs", changes: "改动", checks: "检查", reports: "报告", runs: "运行列表" },
 };
 
 export function getRunViewCopy(locale: UiLocale): RunViewCopy {

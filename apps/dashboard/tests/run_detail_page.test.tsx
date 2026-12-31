@@ -174,6 +174,14 @@ describe("run detail page", () => {
     expect(fetchRuns).not.toHaveBeenCalled();
   });
 
+  it("reports a failed list of comparison candidates", async () => {
+    vi.stubEnv("CODEFLOW_DASHBOARD_OPERATOR_ROLE", "OWNER");
+    vi.mocked(fetchRuns).mockRejectedValueOnce(new Error("unavailable"));
+    await renderPage();
+    expect(summaryRow("Comparison")).toHaveTextContent("Could not load the list of runs.");
+    expect(screen.queryByRole("button", { name: "Compare" })).not.toBeInTheDocument();
+  });
+
   it("compares with another run when the server has an operator role, then reloads", async () => {
     vi.stubEnv("CODEFLOW_DASHBOARD_OPERATOR_ROLE", "OWNER");
     vi.mocked(fetchRuns).mockResolvedValue([{ run_id: "run-1" }, { run_id: "run-0" }] as never[]);
@@ -270,7 +278,8 @@ describe("run detail page", () => {
     expect(summaryRow("Comparison")).toHaveTextContent("No comparison report was found.");
     expect(screen.getByText("The saved patch is empty.")).toBeInTheDocument();
     expect(screen.getByText("No log entries yet.")).toBeInTheDocument();
-    expect(within(screen.getByTestId("run-checks")).getByText("Not run")).toBeInTheDocument();
+    expect(within(screen.getByTestId("run-checks")).getByText("No result recorded")).toBeInTheDocument();
+    expect(screen.queryByText("Not run")).not.toBeInTheDocument();
     expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
   });
 

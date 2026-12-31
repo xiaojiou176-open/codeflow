@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from codeflow_orch.contract.validator import ContractValidator
-from codeflow_orch.scheduler import task_execution_review_helpers
+from codeflow_orch.scheduler import runtime_utils, task_execution_review_helpers
 from codeflow_orch.store.run_store import RunStore
 from codeflow_orch.worktrees import manager as worktree_manager
 
@@ -243,18 +243,22 @@ def run_runner_fix_review_flow_runtime(
                     allowed_paths,
                     baseline_ref=baseline_ref,
                 )
-        if isinstance(diff_gate, dict):
-            diff_gate["allowed_paths"] = list(allowed_paths)
-        state.diff_gate_result = diff_gate
-        state.diff_text = collect_diff_text_fn(worktree_path)
         if diff_gate["ok"] and (worktree_path / ".git").exists():
-            # Record the reviewed content now: acceptance tests may write more files later.
+            # Freeze the reviewed paths before tests can modify files or advance HEAD.
             try:
-                diff_gate["result_tree"] = worktree_manager.snapshot_changes(
-                    worktree_path, diff_gate.get("changed_files", [])
-                )
+                tree = worktree_manager.snapshot_changes(worktree_path, diff_gate["changed_files"], baseline_ref)
+                if not tree:
+                    raise RuntimeError("missing reviewed tree")
+                state.diff_text = worktree_manager.snapshot_patch(worktree_path, baseline_ref, tree)
+                diff_gate = validate_diff_fn(worktree_path, allowed_paths, baseline_ref=baseline_ref, tree=tree)
+                diff_gate["result_tree"] = tree
             except Exception as exc:  # noqa: BLE001
-                diff_gate["result_tree_error"] = str(exc)
+                diff_gate.update(ok=False, result_tree_error=str(exc))
+                state.diff_text = runtime_utils.collect_diff_text(worktree_path, baseline_ref)
+        else:
+            state.diff_text = collect_diff_text_fn(worktree_path)
+        diff_gate["allowed_paths"] = list(allowed_paths)
+        state.diff_gate_result = diff_gate
         store.write_diff(run_id, state.diff_text)
         store.write_git_patch(run_id, task_id, state.diff_text)
         store.write_diff_names(run_id, diff_gate.get("changed_files", []))
@@ -267,6 +271,10 @@ def run_runner_fix_review_flow_runtime(
                 "meta": diff_gate,
             },
         )
+        if "result_tree_error" in diff_gate:
+            state.failure_reason = f"result snapshot failed: {diff_gate['result_tree_error']}"
+            append_gate_failed_fn(store, run_id, "diff_gate", state.failure_reason, extra=diff_gate)
+            return finish(False)
         if not diff_gate["ok"]:
             append_gate_failed_fn(
                 store,

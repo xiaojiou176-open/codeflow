@@ -255,7 +255,9 @@ def test_cli_run_follow_and_run_chain_follow(tmp_path: Path, monkeypatch) -> Non
             "E1,E2",
         ],
     )
-    assert run_result.exit_code == 0
+    # The fake orchestrator returns an id without writing a manifest.
+    assert run_result.exit_code == 1
+    assert "could not read run manifest" in run_result.output
     assert "run_id=run_follow_1" in run_result.output
     assert calls["execute_task"] == {"contract_path": str(contract_path.resolve()), "mock_mode": True}
     assert calls["tail"]["tail_format"] == "jsonl"

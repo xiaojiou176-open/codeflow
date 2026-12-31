@@ -1,26 +1,16 @@
 from pathlib import Path
+import subprocess
 
 from codeflow_orch.scheduler import runtime_utils
 
 
 def test_runtime_utils_branch_matrix(monkeypatch, tmp_path: Path) -> None:
-    call_log: list[tuple[str, tuple[str, ...]]] = []
-
-    def _fake_git_allow_nonzero(args, cwd, allowed=(0, 1)):
-        call_log.append(("allow", tuple(args)))
-        if args[:2] == ["git", "diff"] and len(args) == 2:
-            return "BASE"
-        return "PATCH"
-
-    monkeypatch.setattr(runtime_utils, "git_allow_nonzero", _fake_git_allow_nonzero)
-    monkeypatch.setattr(runtime_utils, "git", lambda args, cwd: "?? file.txt\n??    ")
-    text = runtime_utils.collect_diff_text(tmp_path)
-    assert text.endswith("\n")
-    assert "PATCH" in text
-
-    monkeypatch.setattr(runtime_utils, "git", lambda args, cwd: "")
-    only_base = runtime_utils.collect_diff_text(tmp_path)
-    assert only_base == "BASE\n"
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                    "commit", "-q", "--allow-empty", "-m", "base"], cwd=tmp_path, check=True)
+    assert runtime_utils.collect_diff_text(tmp_path) == ""
+    (tmp_path / "file.txt").write_text("PATCH")
+    assert "+PATCH" in runtime_utils.collect_diff_text(tmp_path)
 
     class StoreRaise:
         def write_contract_signature(self, run_id, contract_path):

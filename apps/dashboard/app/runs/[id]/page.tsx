@@ -25,7 +25,7 @@ import type { EventRecord, ReportRecord } from "../../../lib/types";
 
 type RunDetailPageParams = { id: string };
 
-const CHECK_KIND: Record<CheckRow["result"], StatusKind> = { passed: "success", failed: "failed", notRun: "unknown" };
+const CHECK_KIND: Record<CheckRow["result"], StatusKind> = { passed: "success", failed: "failed", notRun: "unknown", unrecorded: "unknown" };
 
 async function resolveDashboardLocale() {
   try {
@@ -84,7 +84,9 @@ export default async function RunDetailPage({ params }: { params: Promise<RunDet
   const compared = reportList.some((item) => item?.name === "run_compare_report.json");
   const diff = String(diffResp?.diff || "");
   // The dashboard server only forwards a replay when it has an operator role.
-  const { data: allRuns } = resolveProxyOperatorRole() ? await safeLoad(fetchRuns, [], "runs") : { data: [] };
+  const { data: allRuns, warning: runsWarning } = resolveProxyOperatorRole() && !reportsWarning
+    ? await safeLoad(fetchRuns, [], "runs")
+    : { data: [], warning: null };
   const otherRunIds = (Array.isArray(allRuns) ? allRuns : []).map((item) => String(item.run_id)).filter((other) => other !== id);
   // A part that failed to load says so; it never reads as "there is nothing".
   const fieldError = (part: keyof typeof copy.parts) => (
@@ -140,6 +142,7 @@ export default async function RunDetailPage({ params }: { params: Promise<RunDet
               <code className="cf-mono cf-block cf-command">{`bash scripts/run_orchestrator_cli.sh replay ${id} \\\n  --baseline-run-id <other run ID>`}</code>
             </>
           )}
+          {runsWarning ? fieldError("runs") : null}
           {otherRunIds.length > 0 ? <ReplayCompare runId={id} otherRunIds={otherRunIds} locale={locale} /> : null}
         </>
       ),

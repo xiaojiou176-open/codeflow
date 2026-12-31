@@ -139,8 +139,8 @@ def _git_line(args: list[str], cwd: Path) -> str:
     return result.stdout.strip()
 
 
-def snapshot_changes(worktree_path: Path, changed_files: list[str]) -> str:
-    """Return a git tree of HEAD plus `changed_files` as they are in the worktree now.
+def snapshot_changes(worktree_path: Path, changed_files: list[str], baseline: str) -> str:
+    """Return a git tree of the starting commit plus `changed_files` as they are in the worktree now.
 
     Taken right after the diff gate, so the result branch holds the reviewed
     changes only and not files that acceptance tests write afterwards. Works in a
@@ -150,7 +150,7 @@ def snapshot_changes(worktree_path: Path, changed_files: list[str]) -> str:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
         paths = "".join(f"{name}\0" for name in changed_files)
         for cmd, stdin in (
-            (["git", "read-tree", "HEAD"], None),
+            (["git", "read-tree", baseline], None),
             (["git", "update-index", "--add", "--remove", "-z", "--stdin"], paths),
             (["git", "write-tree"], None),
         ):
@@ -159,19 +159,35 @@ def snapshot_changes(worktree_path: Path, changed_files: list[str]) -> str:
         return result.stdout.strip()
 
 
-def commit_snapshot(worktree_path: Path, branch: str, tree: str, message: str) -> str:
-    """Commit `tree` on top of the worktree HEAD, point `branch` at it and return the commit.
+def snapshot_patch(worktree_path: Path, baseline: str, tree: str) -> str:
+    """Preserve trailing whitespace, CRLF and missing final newlines in the patch."""
+    return subprocess.check_output(
+        ["git", "diff", "--binary", "--no-ext-diff", "--no-textconv", baseline, tree, "--"],
+        cwd=worktree_path,
+    ).decode("utf-8", errors="surrogateescape")
 
-    With an empty `tree`, or one equal to HEAD's, there is nothing to commit and
-    the branch stays at HEAD.
-    """
-    head = _git_line(["git", "rev-parse", "HEAD"], worktree_path)
-    if not tree or tree == _git_line(["git", "rev-parse", "HEAD^{tree}"], worktree_path):
-        return head
-    commit_cmd = ["git", *_git_identity_args(worktree_path), "commit-tree", "--no-gpg-sign", tree, "-p", head]
-    commit = _git_line([*commit_cmd, "-m", message], worktree_path)
-    _git_line(["git", "update-ref", f"refs/heads/{branch}", commit], worktree_path)
+
+def commit_snapshot(worktree_path: Path, branch: str, tree: str, message: str, baseline: str) -> str:
+    """Publish only the reviewed tree, even if the runner or tests advanced HEAD."""
+    if not tree:
+        raise RuntimeError("missing reviewed tree")
+    commit = baseline
+    if tree != _git_line(["git", "rev-parse", f"{baseline}^{{tree}}"], worktree_path):
+        commit = _git_line(
+            ["git", *_git_identity_args(worktree_path), "commit-tree", "--no-gpg-sign", tree, "-p", baseline, "-m", message],
+            worktree_path,
+        )
+    ref = f"refs/heads/{branch}"
+    _git_line(["git", "update-ref", ref, commit], worktree_path)
     return commit
+
+
+def verify_result_branch(worktree_path: Path, branch: str, commit: str, tree: str) -> None:
+    ref = f"refs/heads/{branch}"
+    if not commit or _git_line(["git", "rev-parse", "--verify", ref], worktree_path) != commit:
+        raise RuntimeError("result branch does not point to the delivered commit")
+    if _git_line(["git", "rev-parse", f"{commit}^{{tree}}"], worktree_path) != tree:
+        raise RuntimeError("result branch does not contain the reviewed tree")
 
 
 def delete_branch(run_id: str, task_id: str) -> None:

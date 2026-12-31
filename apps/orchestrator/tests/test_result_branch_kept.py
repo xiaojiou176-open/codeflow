@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from typer.testing import CliRunner
+
+from codeflow_orch.cli import app
+from codeflow_orch.runners.agents_runner import AgentsRunner
 
 from codeflow_orch import cli_command_helpers
 from codeflow_orch.scheduler import scheduler_bridge_finalize as bridge_finalize
@@ -57,7 +61,9 @@ def _agent_edits(worktree: Path) -> None:
 def _snapshot(worktree: Path) -> dict[str, Any]:
     """What the pipeline records after the diff gate passes."""
     changed = ["README.md", "docs/hello.txt"]
-    return {"ok": True, "changed_files": changed, "result_tree": worktree_manager.snapshot_changes(worktree, changed)}
+    baseline = _git(["rev-parse", "HEAD"], worktree)
+    tree = worktree_manager.snapshot_changes(worktree, changed, baseline)
+    return {"ok": True, "changed_files": changed, "result_tree": tree}
 
 
 def test_kept_branch_holds_the_reviewed_changes_only(repo: Path) -> None:
@@ -70,7 +76,7 @@ def test_kept_branch_holds_the_reviewed_changes_only(repo: Path) -> None:
     (worktree / "docs" / "hello.txt").write_text("rewritten by a test\n", encoding="utf-8")
 
     branch = worktree_manager.branch_name("run-1", "task-1")
-    head = worktree_manager.commit_snapshot(worktree, branch, gate["result_tree"], "codeflow: task-1 (run run-1)")
+    head = worktree_manager.commit_snapshot(worktree, branch, gate["result_tree"], "codeflow: task-1 (run run-1)", baseline)
     worktree_manager.remove_worktree("run-1", "task-1", keep_branch=True)
 
     assert not worktree.exists()
@@ -91,7 +97,7 @@ def test_snapshot_keeps_deletions_and_odd_file_names(repo: Path) -> None:
     (worktree / "README.md").unlink()
     (worktree / "a file*.txt").write_text("x\n", encoding="utf-8")
 
-    tree = worktree_manager.snapshot_changes(worktree, ["README.md", "a file*.txt"])
+    tree = worktree_manager.snapshot_changes(worktree, ["README.md", "a file*.txt"], baseline)
 
     assert _git(["ls-tree", "--name-only", tree], repo).splitlines() == ["a file*.txt"]
 
@@ -99,11 +105,12 @@ def test_snapshot_keeps_deletions_and_odd_file_names(repo: Path) -> None:
 def test_commit_with_no_changes_keeps_branch_at_baseline(repo: Path) -> None:
     baseline = _git(["rev-parse", "HEAD"], repo)
     worktree = worktree_manager.create_worktree("run-2", "task-2", baseline)
-    tree = worktree_manager.snapshot_changes(worktree, [])
+    tree = worktree_manager.snapshot_changes(worktree, [], baseline)
     branch = worktree_manager.branch_name("run-2", "task-2")
 
-    assert worktree_manager.commit_snapshot(worktree, branch, tree, "noop") == baseline
-    assert worktree_manager.commit_snapshot(worktree, branch, "", "noop") == baseline
+    assert worktree_manager.commit_snapshot(worktree, branch, tree, "noop", baseline) == baseline
+    with pytest.raises(RuntimeError, match="missing reviewed tree"):
+        worktree_manager.commit_snapshot(worktree, branch, "", "noop", baseline)
 
 
 def _finalize(
@@ -141,7 +148,7 @@ def _finalize(
         runner_summary="",
         diff_gate_result=diff_gate_result,
         review_gate_result=None,
-        baseline_ref="base",
+        baseline_ref=_git(["rev-parse", "HEAD"], worktree),
         head_ref="head",
         search_request=None,
         tamper_request=None,
@@ -200,45 +207,113 @@ def test_finalize_keeps_branch_only_for_successful_runs(
     assert "SCHEMA_DRIFT_DETECTED" not in names
 
 
-def test_finalize_falls_back_to_cleanup_when_commit_fails(
-    repo: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("scenario", [
+    "staged", "agent_commit", "test_commit", "empty", "snapshot_error", "missing_tree", "commit_error", "wrong_ref",
+])
+def test_cli_delivers_reviewed_tree_or_recoverable_patch(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str,
 ) -> None:
-    store = RunStore(runs_root=tmp_path / "runs")
-    task_id = "task-commit-fails"
-    run_id = store.create_run(task_id)
-    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
+    root = Path(__file__).resolve().parents[3]
+    runtime = tmp_path / "runtime"
+    for key, path in {
+        "CODEFLOW_RUNTIME_ROOT": runtime,
+        "CODEFLOW_RUNS_ROOT": runtime / "runs",
+        "CODEFLOW_SCHEMA_ROOT": root / "schemas",
+        "CODEFLOW_AGENT_REGISTRY": root / "policies/agent_registry.json",
+        "CODEFLOW_CONTRACT_ROOT": runtime / "contracts",
+    }.items():
+        monkeypatch.setenv(key, str(path))
+    for key, value in [("user.name", "Tester"), ("user.email", "test@example.com")]:
+        _git(["config", key, value], repo)
+    (repo / "policies").mkdir()
+    (repo / "policies/command_allowlist.json").write_bytes((root / "policies/command_allowlist.json").read_bytes())
+    _git(["add", "policies"], repo)
+    _git(["commit", "-m", "allow test commands"], repo)
+    baseline = _git(["rev-parse", "HEAD"], repo)
+    _git(["branch", "start-here"], repo)
+    _git(["commit", "--allow-empty", "-m", "unrelated checkout"], repo)
+    contract = json.loads((root / "examples/quickstart/mock_contract.json").read_text())
+    contract["rollback"]["baseline_ref"] = "start-here"
+    contract["allowed_paths"].append("README.md")
+    if scenario == "empty":
+        contract["audit_only"] = True
+        contract["tool_permissions"]["filesystem"] = "read-only"
+        contract["acceptance_tests"][0]["cmd"] = "git grep -q hello -- README.md"
+    if scenario == "test_commit":
+        contract["acceptance_tests"][0]["cmd"] = "git commit --allow-empty -m test"
+    task = tmp_path / "task.json"
+    task.write_text(json.dumps(contract))
 
-    def _boom(*_args: Any, **_kwargs: Any) -> str:
-        raise RuntimeError("commit failed")
+    original = AgentsRunner.run_contract
 
-    monkeypatch.setattr(bridge_finalize.worktree_manager, "commit_snapshot", _boom)
-    monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run("SUCCESS"))
+    def run_agent(self, contract, worktree_path, *args, **kwargs):
+        outcome = original(self, contract, worktree_path, *args, **kwargs)
+        assert _git(["rev-parse", "HEAD"], worktree_path) == baseline
+        if scenario != "empty":
+            (worktree_path / "README.md").write_bytes(b"staged edit\r\n")
+            _git(["add", "README.md"], worktree_path)
+            if scenario == "agent_commit":
+                _git(["commit", "-m", "agent"], worktree_path)
+            if scenario == "test_commit":
+                # The acceptance command commits the staged change and a test-only file.
+                (worktree_path / "mock_output.txt").write_text("test scratch")
+                _git(["add", "mock_output.txt"], worktree_path)
+        return outcome
 
-    _finalize(store, run_id, task_id, worktree, "SUCCESS")
+    monkeypatch.setattr(AgentsRunner, "run_contract", run_agent)
 
-    assert not worktree.exists()
-    assert not _branch_exists(repo, worktree_manager.branch_name(run_id, task_id))
-    assert "RESULT_BRANCH_FAILED" in [event.get("event") for event in _events(store, run_id)]
+    def fail(*args, **kwargs):
+        raise RuntimeError(scenario)
 
+    if scenario == "snapshot_error":
+        monkeypatch.setattr(worktree_manager, "snapshot_changes", fail)
+    elif scenario == "missing_tree":
+        monkeypatch.setattr(worktree_manager, "snapshot_changes", lambda *args: "")
+    elif scenario == "commit_error":
+        monkeypatch.setattr(worktree_manager, "commit_snapshot", fail)
+    elif scenario == "wrong_ref":
+        monkeypatch.setattr(worktree_manager, "commit_snapshot", lambda *args: "0" * 40)
 
-def test_finalize_does_not_keep_a_branch_without_the_reviewed_changes(
-    repo: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    store = RunStore(runs_root=tmp_path / "runs")
-    task_id = "task-no-snapshot"
-    run_id = store.create_run(task_id)
-    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
-    _agent_edits(worktree)
-    monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run("SUCCESS"))
+    args = ["run", str(task), "--mock", "--runner", "agents"]
+    if scenario == "commit_error":
+        args.append("--follow")
+    result = CliRunner().invoke(app, args)
+    assert "run_id=" in result.output, (result.output, result.exception)
+    run_id = next(line[7:] for line in result.output.splitlines() if line.startswith("run_id="))
+    run = runtime / "runs" / run_id
+    manifest = json.loads((run / "manifest.json").read_text())
+    task_result = json.loads((run / "reports/task_result.json").read_text())
+    branch = worktree_manager.branch_name(run_id, contract["task_id"])
+    patch = run / "patch.diff"
+    assert patch.read_bytes() == (run / "git/patch.diff").read_bytes()
+    assert manifest["repo"]["baseline_ref"] == task_result["git"]["baseline_ref"] == baseline
+    if scenario in {"snapshot_error", "missing_tree", "commit_error", "wrong_ref"}:
+        assert result.exit_code == 1 and "status=FAILURE" in result.output, result.output
+        assert manifest["status"] == "FAILURE"
+        assert manifest["tasks"][0]["status"] == task_result["status"] == "FAILED"
+        assert "result " in manifest["failure_reason"], manifest
+        assert "final_ref" not in manifest["repo"]
+        assert not _branch_exists(repo, branch)
+        assert not (tmp_path / "worktrees" / run_id).exists()
+        _git(["apply", "--index", str(patch)], repo)
+        assert (repo / "README.md").read_bytes() == b"staged edit\r\n"
+        assert (repo / "docs/demo/hello.txt").read_text() == "mock"
+        return
 
-    _finalize(store, run_id, task_id, worktree, "SUCCESS", {"ok": True, "changed_files": ["README.md"]})
-
-    assert not _branch_exists(repo, worktree_manager.branch_name(run_id, task_id))
-    assert "RESULT_BRANCH_FAILED" in [event.get("event") for event in _events(store, run_id)]
+    assert result.exit_code == 0 and f"branch={branch}" in result.output, result.output
+    assert manifest["status"] == task_result["status"] == "SUCCESS"
+    delivered = _git(["rev-parse", branch], repo)
+    assert delivered == manifest["repo"]["final_ref"] == task_result["git"]["head_ref"]
+    events = [json.loads(line) for line in (run / "events.jsonl").read_text().splitlines()]
+    assert [e["meta"]["commit"] for e in events if e["event"] == "RESULT_BRANCH_KEPT"] == [delivered]
+    assert patch.read_bytes() == subprocess.check_output(["git", "diff", "--binary", baseline, delivered], cwd=repo)
+    if scenario == "empty":
+        assert delivered == baseline and not patch.read_bytes()
+    else:
+        assert _git(["rev-parse", f"{branch}^"], repo) == baseline
+        assert _git(["diff", "--name-only", baseline, branch], repo).splitlines() == ["README.md", "docs/demo/hello.txt"]
+        assert _git(["show", f"{branch}:README.md"], repo) == "staged edit"
+        assert _git(["show", f"{branch}:docs/demo/hello.txt"], repo) == "mock"
 
 
 def test_describe_run_result_prints_kept_branch(repo: Path, tmp_path: Path) -> None:
@@ -249,23 +324,26 @@ def test_describe_run_result_prints_kept_branch(repo: Path, tmp_path: Path) -> N
     worktree_manager.remove_worktree(run_id, task_id, keep_branch=True)
     (runs_root / run_id).mkdir(parents=True)
     manifest_path = runs_root / run_id / "manifest.json"
-    manifest_path.write_text(json.dumps({"task_id": task_id, "status": "SUCCESS"}), encoding="utf-8")
+    delivered = {"task_id": task_id, "status": "SUCCESS", "repo": {"final_ref": _git(["rev-parse", "HEAD"], repo)}}
+    manifest_path.write_text(json.dumps(delivered))
 
-    lines = cli_command_helpers.describe_run_result(runs_root, run_id, repo)
+    success, lines = cli_command_helpers.describe_run_result(runs_root, run_id, repo)
+    assert success
     assert lines == ["status=SUCCESS", f"branch={worktree_manager.branch_name(run_id, task_id)}"]
 
     failed = {"task_id": task_id, "status": "FAILURE", "failure_reason": "tests failed after retries"}
     manifest_path.write_text(json.dumps(failed), encoding="utf-8")
-    assert cli_command_helpers.describe_run_result(runs_root, run_id, repo) == [
+    assert cli_command_helpers.describe_run_result(runs_root, run_id, repo)[1] == [
         "status=FAILURE",
         "reason=tests failed after retries",
     ]
 
     blocked = {"task_id": task_id, "status": "FAILURE", "failure_reason": "mcp-only enforced: non-agents runner blocked"}
     manifest_path.write_text(json.dumps(blocked), encoding="utf-8")
-    assert "CODEFLOW_ALLOW_CODEX_EXEC=1" in cli_command_helpers.describe_run_result(runs_root, run_id, repo)[-1]
+    assert "CODEFLOW_ALLOW_CODEX_EXEC=1" in cli_command_helpers.describe_run_result(runs_root, run_id, repo)[1][-1]
 
     _git(["branch", "-D", worktree_manager.branch_name(run_id, task_id)], repo)
-    manifest_path.write_text(json.dumps({"task_id": task_id, "status": "SUCCESS"}), encoding="utf-8")
-    assert cli_command_helpers.describe_run_result(runs_root, run_id, repo)[1].startswith("branch=none")
+    manifest_path.write_text(json.dumps(delivered))
+    success, lines = cli_command_helpers.describe_run_result(runs_root, run_id, repo)
+    assert not success and lines[0] == "status=FAILURE"
     assert not worktree.exists()

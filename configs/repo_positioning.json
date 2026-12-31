@@ -3,7 +3,7 @@
     {
       "path": "README.md",
       "must_include": [
-        "CodeFlow runs Codex on a task file, in a separate git worktree",
+        "CodeFlow runs Codex in a separate Git worktree.",
         "## More",
         "MIT License"
       ]

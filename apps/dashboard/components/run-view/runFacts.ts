@@ -47,7 +47,7 @@ export function failedGateDetail(events: EventRecord[]): string {
   return "";
 }
 
-export type CheckRow = { name: string; command: string; exitCode: string; result: "passed" | "failed" | "notRun" };
+export type CheckRow = { name: string; command: string; exitCode: string; result: "passed" | "failed" | "notRun" | "unrecorded" };
 
 function commandText(record: Record<string, unknown>): string {
   return Array.isArray(record.cmd_argv) ? record.cmd_argv.map((part) => String(part)).join(" ") : asText(record.cmd);
@@ -66,7 +66,7 @@ export function checkRows(contract: Record<string, unknown>, reports: ReportReco
       name: asText(record.name) || "-",
       command: commandText(record) || "-",
       exitCode: exit === undefined || exit === null ? "-" : String(exit),
-      result: exit === 0 ? "passed" : "failed",
+      result: exit == null ? "unrecorded" : exit === 0 ? "passed" : "failed",
     };
   });
   const unused = [...results];
@@ -76,7 +76,7 @@ export function checkRows(contract: Record<string, unknown>, reports: ReportReco
     const command = commandText(record) || "-";
     const index = unused.findIndex((row) => row.name === name || row.command === command);
     if (index >= 0) return unused.splice(index, 1)[0];
-    return { name, command, exitCode: "-", result: "notRun" };
+    return { name, command, exitCode: "-", result: Array.isArray(testReport.commands) ? "notRun" : "unrecorded" };
   });
   return [...declared, ...unused];
 }

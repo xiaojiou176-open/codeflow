@@ -47,7 +47,7 @@ app.add_typer(cleanup_app, name="cleanup")
 def _repo_root() -> Path:
     return cli_runtime_helpers.repo_root()
 def _runs_root() -> Path:
-    return cli_runtime_helpers.runs_root(_repo_root())
+    return load_config().runs_root
 def _equilibrium_health_url(base_url: str) -> str:
     return cli_coverage_helpers.equilibrium_health_url(base_url)
 def _equilibrium_healthcheck(base_url: str, timeout_sec: float = 1.5) -> bool:
@@ -150,8 +150,11 @@ def doctor() -> None:
 
 
 def _print_run_result(run_id: str) -> None:
-    for line in cli_command_helpers.describe_run_result(_runs_root(), run_id, _repo_root()):
+    success, lines = cli_command_helpers.describe_run_result(_runs_root(), run_id, _repo_root())
+    for line in lines:
         typer.echo(line)
+    if not success:
+        raise typer.Exit(code=1)
 
 
 @app.command()

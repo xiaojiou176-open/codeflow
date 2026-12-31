@@ -9,8 +9,8 @@ Contract-first multi-agent coding orchestrator. Keep diffs small and auditable, 
 - `packages/`: `frontend-api-contract`, `frontend-api-client`, `frontend-shared`.
 - `configs/`, `policies/`, `schemas/`, `contracts/`, `scripts/`: Machine SSOT policies, registries, schemas, governance scripts.
 - Local overrides: `apps/{orchestrator,dashboard,desktop}/AGENTS.md`.
-- A successful run keeps a branch with the reviewed changes (`worktrees/manager.py`); a failed run deletes it.
-- Dashboard browser calls go through `apps/dashboard/app/codeflow-api`, which adds the API token server-side.
+- Keep the patch and result branch tied to the same reviewed tree and pinned starting commit. Check the branch against `manifest.repo.final_ref` before reporting success. A failed delivery must keep the patch and exit nonzero.
+- Dashboard browser calls go through `apps/dashboard/app/codeflow-api`, which adds the API token server-side. Keep the proxy read-only unless the server sets `CODEFLOW_DASHBOARD_OPERATOR_ROLE`.
 - User-facing words: `docs/GLOSSARY.md` (task file, run, logs).
 
 ## Canonical Read Order

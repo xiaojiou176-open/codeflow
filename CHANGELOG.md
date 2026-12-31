@@ -6,19 +6,21 @@ All notable changes to this repository will be documented in this file.
 
 ### Changed
 
-- a successful run now keeps its branch, with one commit holding the changes
-  that passed the diff gate, and `run` prints the status and branch name; failed
-  runs still delete their branch
-- real Codex CLI runs work from a clean clone: `CODEFLOW_CODEX_HOME` picks the
-  login, the runner asks Codex for a structured final answer, and runs are stored
-  in the normal runs folder (the separate diagnostic folder is now opt-in through
-  `CODEFLOW_DIAGNOSTIC_RUNS_ROOT`)
+- successful runs keep a branch at the starting commit for an empty change
+  or add one commit from the same reviewed Git tree as the patch
+- `run` returns a nonzero exit code on failure. If the snapshot or branch
+  cannot be saved, the run keeps a recovery patch
+- the Codex example checks the full contents of its single allowed file
+- `CODEFLOW_CODEX_HOME` selects the login. The runner asks Codex for a structured
+  final answer. Runs use the normal runs folder unless
+  `CODEFLOW_DIAGNOSTIC_RUNS_ROOT` is set
 - `bootstrap.sh` picks a supported Python (3.12, 3.13 or 3.11) or says what to
   install
-- the dashboard sends browser calls through a server-side proxy that adds the
-  API token, and its `dev` and `start` scripts bind to 127.0.0.1
-- the run list and run detail pages use plain words and simpler tables
-- rewrote the README around the tested quickstart and added
+- the dashboard proxy defaults to read-only access to run records. It adds the
+  API token and takes the role from `CODEFLOW_DASHBOARD_OPERATOR_ROLE` on the
+  server. The `dev` and `start` scripts bind to 127.0.0.1
+- the dashboard distinguishes load errors, empty results and checks that did not run
+- rewrote the README around the local quickstart and added
   `docs/GLOSSARY.md`
 - fixed the example task files, the Claude Code MCP example and leftover
   references to the old project name

@@ -24,7 +24,7 @@ def write_contract(run_dir: Path, contract_data: dict[str, Any]) -> Path:
 
 def write_diff(run_dir: Path, diff_text: str) -> Path:
     diff_path = run_dir / "patch.diff"
-    write_atomic(diff_path, diff_text.encode("utf-8"))
+    write_atomic(diff_path, diff_text.encode("utf-8", errors="surrogateescape"))
     return diff_path
 
 
@@ -103,7 +103,7 @@ def write_worktree_ref(run_dir: Path, worktree: Path) -> Path:
 
 def write_git_patch(run_dir: Path, task_id: str, diff_text: str) -> Path:
     git_path = run_dir / "git" / "patch.diff"
-    payload = diff_text.encode("utf-8")
+    payload = diff_text.encode("utf-8", errors="surrogateescape")
     write_atomic(git_path, payload)
     safe_task_id = safe_component(task_id, "task_id")
     result_path = run_dir / "results" / safe_task_id / "patch.diff"

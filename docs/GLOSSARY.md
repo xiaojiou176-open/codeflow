@@ -18,6 +18,12 @@ One execution of a task file.
 **Mock run**:
 A run that calls no model, used to try CodeFlow without an account.
 
+**Result branch**:
+The Git branch kept after a successful run. It points to the reviewed changes, or to the starting commit if the changes were empty.
+
+**Patch**:
+The saved Git diff in `patch.diff`. For a successful run it describes the change from the starting commit to the result branch.
+
 **Logs**:
 The record of what happened in a run.
 _Avoid_: proof, evidence

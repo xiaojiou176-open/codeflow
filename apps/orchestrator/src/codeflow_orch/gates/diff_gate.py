@@ -165,10 +165,13 @@ def validate_diff(
     allowed_paths: list[str],
     baseline_ref: str = "HEAD",
     protected_paths: list[str] | None = None,
+    *,
+    tree: str | None = None,
 ) -> dict:
     baseline = baseline_ref if isinstance(baseline_ref, str) and baseline_ref.strip() else "HEAD"
 
-    name_res = _git(["git", "diff", "--name-status", "-z", baseline], cwd=worktree_path)
+    revisions = [baseline, tree, "--"] if tree else [baseline]
+    name_res = _git(["git", "diff", "--name-status", "-z", *revisions], cwd=worktree_path)
     if name_res.returncode != 0:
         return {
             "ok": False,
@@ -178,7 +181,7 @@ def validate_diff(
             "reason": name_res.stderr.strip() or "git diff failed",
         }
 
-    raw_res = _git(["git", "diff", "--raw", "-z", baseline], cwd=worktree_path)
+    raw_res = _git(["git", "diff", "--raw", "-z", *revisions], cwd=worktree_path)
     if raw_res.returncode != 0:
         return {
             "ok": False,
@@ -188,7 +191,7 @@ def validate_diff(
             "reason": raw_res.stderr.strip() or "git diff raw failed",
         }
 
-    numstat_res = _git(["git", "diff", "--numstat", "-z", baseline], cwd=worktree_path)
+    numstat_res = _git(["git", "diff", "--numstat", "-z", *revisions], cwd=worktree_path)
     if numstat_res.returncode != 0:
         return {
             "ok": False,
@@ -198,22 +201,24 @@ def validate_diff(
             "reason": numstat_res.stderr.strip() or "git diff numstat failed",
         }
 
-    status_res = _git(["git", "status", "--porcelain", "-z", "-uall"], cwd=worktree_path)
-    if status_res.returncode != 0:
-        return {
-            "ok": False,
-            "changed_files": [],
-            "violations": [],
-            "baseline_ref": baseline,
-            "reason": status_res.stderr.strip() or "git status failed",
-        }
-
     diff_names = _parse_name_status(name_res.stdout)
-    untracked = [
-        entry[3:]
-        for entry in _split_z_output(status_res.stdout)
-        if entry.startswith("?? ")
-    ]
+    untracked = []
+    if tree is None:
+        status_res = _git(["git", "status", "--porcelain", "-z", "-uall"], cwd=worktree_path)
+        if status_res.returncode != 0:
+            return {
+                "ok": False,
+                "changed_files": [],
+                "violations": [],
+                "baseline_ref": baseline,
+                "reason": status_res.stderr.strip() or "git status failed",
+            }
+
+        untracked = [
+            entry[3:]
+            for entry in _split_z_output(status_res.stdout)
+            if entry.startswith("?? ")
+        ]
     names = [
         n
         for n in diff_names + untracked

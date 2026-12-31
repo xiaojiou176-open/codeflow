@@ -5,12 +5,13 @@ import json
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from .e2e_helpers import (
     _git,
     build_env,
     create_tiny_repo,
+    launch_browser,
     load_json,
     run_contract,
     run_replay,
@@ -80,11 +81,11 @@ def test_dashboard_e2e_out_of_bounds(tmp_path: Path) -> None:
             },
             "mcp_tool_set": ["01-filesystem"],
             "timeout_retry": {"timeout_sec": 1, "max_retries": 0, "retry_backoff_sec": 0},
-            "rollback": {"strategy": "git_reset_hard", "baseline_ref": "HEAD"},
+            "rollback": {"strategy": "worktree_drop", "baseline_ref": "HEAD"},
             "evidence_links": [],
             "log_refs": {"run_id": "", "paths": {}},
         }
-        run_id = run_contract(repo, base_env, contract, tmp_path)
+        run_id = run_contract(repo, base_env, contract, tmp_path, expected_exit=1)
 
         runs = load_json(f"http://127.0.0.1:{api_port}/api/runs")
         run = next((item for item in runs if item.get("run_id") == run_id), None)
@@ -95,17 +96,16 @@ def test_dashboard_e2e_out_of_bounds(tmp_path: Path) -> None:
         assert any(ev.get("event") == "DIFF_GATE_FAIL" for ev in events)
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_browser(playwright)
             page = browser.new_page()
             page.goto(
                 f"http://127.0.0.1:{ui_port}/runs/{run_id}",
                 wait_until="domcontentloaded",
             )
-            page.get_by_test_id("run-id").wait_for(timeout=10_000)
-            assert run_id in page.get_by_test_id("run-id").inner_text()
-            page.get_by_test_id("run-status").wait_for(timeout=10_000)
-            assert "FAILURE" in page.get_by_test_id("run-status").inner_text()
-            page.get_by_test_id("event-name-DIFF_GATE_FAIL").first.wait_for(timeout=10_000)
+            summary = page.get_by_test_id("run-summary")
+            expect(summary).to_contain_text(run_id, timeout=20000)
+            expect(summary).to_contain_text("Failed")
+            expect(page.get_by_test_id("run-logs")).to_contain_text("DIFF_GATE_FAIL")
             browser.close()
     finally:
         ui_proc.stop()
@@ -179,7 +179,7 @@ def test_dashboard_e2e_fix_loop(tmp_path: Path) -> None:
             },
             "mcp_tool_set": ["01-filesystem"],
             "timeout_retry": {"timeout_sec": 1, "max_retries": 1, "retry_backoff_sec": 0},
-            "rollback": {"strategy": "git_reset_hard", "baseline_ref": "HEAD"},
+            "rollback": {"strategy": "worktree_drop", "baseline_ref": "HEAD"},
             "evidence_links": [],
             "log_refs": {"run_id": "", "paths": {}},
         }
@@ -195,17 +195,16 @@ def test_dashboard_e2e_fix_loop(tmp_path: Path) -> None:
         assert any(ev.get("event") == "FIX_LOOP_ATTEMPT" for ev in events)
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_browser(playwright)
             page = browser.new_page()
             page.goto(
                 f"http://127.0.0.1:{ui_port}/runs/{run_id}",
                 wait_until="domcontentloaded",
             )
-            page.get_by_test_id("run-id").wait_for(timeout=10_000)
-            assert run_id in page.get_by_test_id("run-id").inner_text()
-            page.get_by_test_id("run-status").wait_for(timeout=10_000)
-            assert "SUCCESS" in page.get_by_test_id("run-status").inner_text()
-            page.get_by_test_id("event-name-FIX_LOOP_TRIGGERED").first.wait_for(timeout=10_000)
+            summary = page.get_by_test_id("run-summary")
+            expect(summary).to_contain_text(run_id, timeout=20000)
+            expect(summary).to_contain_text("Succeeded")
+            expect(page.get_by_test_id("run-logs")).to_contain_text("FIX_LOOP_TRIGGERED")
             browser.close()
     finally:
         ui_proc.stop()
@@ -252,7 +251,7 @@ def test_dashboard_e2e_replay(tmp_path: Path) -> None:
             },
             "mcp_tool_set": ["01-filesystem"],
             "timeout_retry": {"timeout_sec": 1, "max_retries": 0, "retry_backoff_sec": 0},
-            "rollback": {"strategy": "git_reset_hard", "baseline_ref": "HEAD"},
+            "rollback": {"strategy": "worktree_drop", "baseline_ref": "HEAD"},
             "evidence_links": [],
             "log_refs": {"run_id": "", "paths": {}},
         }
@@ -281,15 +280,16 @@ def test_dashboard_e2e_replay(tmp_path: Path) -> None:
         assert replay_report.get("data", {}).get("evidence_hashes", {}).get("ok") is True
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_browser(playwright)
             page = browser.new_page()
             page.goto(
                 f"http://127.0.0.1:{ui_port}/runs/{run_id}",
                 wait_until="domcontentloaded",
             )
-            page.get_by_test_id("run-id").wait_for(timeout=10_000)
-            assert run_id in page.get_by_test_id("run-id").inner_text()
-            page.get_by_test_id("event-name-REPLAY_DONE").first.wait_for(timeout=10_000)
+            summary = page.get_by_test_id("run-summary")
+            expect(summary).to_contain_text(run_id, timeout=20000)
+            expect(summary).to_contain_text("Succeeded")
+            expect(page.get_by_test_id("run-logs")).to_contain_text("REPLAY_DONE")
             browser.close()
     finally:
         ui_proc.stop()
@@ -356,11 +356,11 @@ def test_dashboard_e2e_browser_allowlist_block(tmp_path: Path) -> None:
             },
             "mcp_tool_set": ["01-filesystem"],
             "timeout_retry": {"timeout_sec": 1, "max_retries": 0, "retry_backoff_sec": 0},
-            "rollback": {"strategy": "git_reset_hard", "baseline_ref": "HEAD"},
+            "rollback": {"strategy": "worktree_drop", "baseline_ref": "HEAD"},
             "evidence_links": [],
             "log_refs": {"run_id": "", "paths": {}},
         }
-        run_id = run_contract(repo, base_env, contract, tmp_path)
+        run_id = run_contract(repo, base_env, contract, tmp_path, expected_exit=1)
 
         runs = load_json(f"http://127.0.0.1:{api_port}/api/runs")
         run = next((item for item in runs if item.get("run_id") == run_id), None)
@@ -384,17 +384,16 @@ def test_dashboard_e2e_browser_allowlist_block(tmp_path: Path) -> None:
         assert error_ref and Path(error_ref).exists()
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_browser(playwright)
             page = browser.new_page()
             page.goto(
                 f"http://127.0.0.1:{ui_port}/runs/{run_id}",
                 wait_until="domcontentloaded",
             )
-            page.get_by_test_id("run-id").wait_for(timeout=10_000)
-            assert run_id in page.get_by_test_id("run-id").inner_text()
-            page.get_by_test_id("run-status").wait_for(timeout=10_000)
-            assert "FAILURE" in page.get_by_test_id("run-status").inner_text()
-            page.get_by_test_id("event-name-BROWSER_TASKS_RESULT").first.wait_for(timeout=10_000)
+            summary = page.get_by_test_id("run-summary")
+            expect(summary).to_contain_text(run_id, timeout=20000)
+            expect(summary).to_contain_text("Failed")
+            expect(page.get_by_test_id("run-logs")).to_contain_text("BROWSER_TASKS_RESULT")
             browser.close()
     finally:
         ui_proc.stop()

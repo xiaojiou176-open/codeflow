@@ -100,8 +100,17 @@ export default async function RunComparePage({
   params: Promise<RunComparePageParams>;
 }) {
   const { id } = await params;
-  const { data: run } = await safeLoad(() => fetchRun(id), { run_id: id, status: "UNKNOWN" } as any, "Run detail");
-  const { data: reports } = await safeLoad(() => fetchReports(id), [] as any[], "Run reports");
+  const { data: run, warning: runWarning } = await safeLoad(() => fetchRun(id), { run_id: id, status: "UNKNOWN" } as any, "Run detail");
+  const { data: reports, warning: reportsWarning } = await safeLoad(() => fetchReports(id), [] as any[], "Run reports");
+  if (runWarning || reportsWarning) {
+    return (
+      <main className="cf-page">
+        <h1>Run compare</h1>
+        <p role="alert">Could not load the {reportsWarning ? "reports" : "run"}. Reload the page to try again.</p>
+        <Link href={`/runs/${encodeURIComponent(id)}`}>Open run detail</Link>
+      </main>
+    );
+  }
   const reportList = Array.isArray(reports) ? reports : [];
   const replayReport = asRecord(reportList.find((item) => item?.name === "replay_report.json")?.data);
   const runCompareReport = asRecord(reportList.find((item) => item?.name === "run_compare_report.json")?.data);
