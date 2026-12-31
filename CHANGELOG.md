@@ -6,6 +6,23 @@ All notable changes to this repository will be documented in this file.
 
 ### Changed
 
+- a successful run now keeps its branch, with one commit holding the changes
+  that passed the diff gate, and `run` prints the status and branch name; failed
+  runs still delete their branch
+- real Codex CLI runs work from a clean clone: `CODEFLOW_CODEX_HOME` picks the
+  login, the runner asks Codex for a structured final answer, and runs are stored
+  in the normal runs folder (the separate diagnostic folder is now opt-in through
+  `CODEFLOW_DIAGNOSTIC_RUNS_ROOT`)
+- `bootstrap.sh` picks a supported Python (3.12, 3.13 or 3.11) or says what to
+  install
+- the dashboard sends browser calls through a server-side proxy that adds the
+  API token, and its `dev` and `start` scripts bind to 127.0.0.1
+- the run list and run detail pages use plain words and simpler tables
+- rewrote the README around the tested quickstart and added
+  `docs/GLOSSARY.md`
+- fixed the example task files, the Claude Code MCP example and leftover
+  references to the old project name
+
 - replaced the Node 20-pinned GitHub Dependency Review action with the
   repo-owned `check_dependency_review_gate.py` wrapper over GitHub's official
   dependency-graph compare API, then bumped the pinned `actions/checkout`,

@@ -3,8 +3,8 @@
     {
       "path": "README.md",
       "must_include": [
-        "Codeflow is a contract-first multi-agent orchestration repository.",
-        "## Public Collaboration Files",
+        "CodeFlow runs Codex on a task file, in a separate git worktree",
+        "## More",
         "MIT License"
       ]
     },

@@ -111,6 +111,21 @@ repository is already a finished consumer product.
 - command visibility over product marketing polish
 - alignment with the repository's three truth layers
 
+## Run list and run detail
+
+- `/runs` and `/runs/<id>` use plain words from `docs/GLOSSARY.md` (task file,
+  run, logs) with IBM Carbon spacing, tables and status tags. Their copy lives in
+  `components/run-view/runViewCopy.ts`.
+- Run detail shows the summary, checks, changes, agent, logs and report files.
+  The `Compare` button appears only when `NEXT_PUBLIC_CODEFLOW_OPERATOR_ROLE`
+  is set, because the API refuses a replay without an operator role.
+- Browser code never holds the API token. It calls
+  `app/codeflow-api/[...path]`, and the server adds `CODEFLOW_API_TOKEN`
+  (`lib/apiProxy.ts`). The proxy only answers requests that reach the dashboard
+  by a local host name; add others with `CODEFLOW_DASHBOARD_ALLOWED_HOSTS`.
+- `dev` and `start` bind to `127.0.0.1`. Anyone who can reach the port can use
+  the token, so put authentication in front before exposing it.
+
 ## Key Config
 
 - API base and frontend fetch layer are defined in `apps/dashboard/lib/api.ts`.
