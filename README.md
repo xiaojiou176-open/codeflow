@@ -47,7 +47,7 @@ CodeFlow calls `codex exec` inside the worktree. I tested it with codex-cli 0.18
 - `CODEFLOW_ALLOW_CODEX_EXEC=1` allows CodeFlow to start the Codex CLI.
 - `CODEFLOW_CODEX_HOME` picks which Codex login to use.
 
-To write your own task, copy `examples/quickstart/codex_task.json` and change `inputs.spec` (what to do), `allowed_paths` and `acceptance_tests`. A test command has to be on the list in `policies/command_allowlist.json`.
+To write your own task, copy `examples/quickstart/codex_task.json` and change `inputs.spec` (what to do), `allowed_paths` and `acceptance_tests`. A test command has to be on the list in `policies/command_allowlist.json`. It runs in the new worktree, so files git doesn't track, such as `node_modules`, aren't there.
 
 ## What CodeFlow checks
 
