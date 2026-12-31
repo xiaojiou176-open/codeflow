@@ -263,4 +263,6 @@ def describe_run_result(runs_root: Path, run_id: str, repo_root: Path) -> list[s
     )
     if check.returncode == 0:
         lines.append(f"branch={branch}")
+    else:
+        lines.append(f"branch=none (no branch was kept; the changes are in {runs_root / run_id / 'patch.diff'})")
     return lines

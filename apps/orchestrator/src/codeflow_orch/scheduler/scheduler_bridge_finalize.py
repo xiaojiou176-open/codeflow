@@ -768,7 +768,9 @@ def finalize_execute_task_run(
     kept_commit = ""
     if worktree_path is not None:
         if status == "SUCCESS":
-            kept_branch, kept_commit = _keep_result_branch(store, run_id, task_id, worktree_path)
+            kept_branch, kept_commit = _keep_result_branch(
+                store, run_id, task_id, worktree_path, diff_gate_result
+            )
         else:
             worktree_manager.remove_worktree(run_id, task_id)
     store.clear_active_contract(run_id)
@@ -824,12 +826,24 @@ def finalize_execute_task_run(
         _settle_result_branch(store, run_id, task_id, kept_branch, kept_commit, manifest)
 
 
-def _keep_result_branch(store: RunStore, run_id: str, task_id: str, worktree_path: Path) -> tuple[str, str]:
-    """Commit a successful run's changes and keep its branch; drop only the worktree folder."""
+def _keep_result_branch(
+    store: RunStore,
+    run_id: str,
+    task_id: str,
+    worktree_path: Path,
+    diff_gate_result: dict[str, Any] | None,
+) -> tuple[str, str]:
+    """Commit a successful run's reviewed changes and keep its branch; drop only the worktree folder."""
     branch = worktree_manager.branch_name(run_id, task_id)
+    gate = diff_gate_result if isinstance(diff_gate_result, dict) else {}
     try:
-        commit = worktree_manager.commit_worktree_changes(
+        tree = str(gate.get("result_tree") or "")
+        if gate.get("changed_files") and not tree:
+            raise RuntimeError(str(gate.get("result_tree_error") or "the reviewed changes were not recorded"))
+        commit = worktree_manager.commit_snapshot(
             worktree_path,
+            branch,
+            tree,
             f"codeflow: {task_id} (run {run_id})",
         )
         worktree_manager.remove_worktree(run_id, task_id, keep_branch=True)

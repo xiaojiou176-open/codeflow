@@ -54,33 +54,66 @@ def _agent_edits(worktree: Path) -> None:
     (worktree / "mock_output.txt").write_text("runner scratch\n", encoding="utf-8")
 
 
-def test_commit_and_keep_branch_holds_the_agent_changes(repo: Path) -> None:
+def _snapshot(worktree: Path) -> dict[str, Any]:
+    """What the pipeline records after the diff gate passes."""
+    changed = ["README.md", "docs/hello.txt"]
+    return {"ok": True, "changed_files": changed, "result_tree": worktree_manager.snapshot_changes(worktree, changed)}
+
+
+def test_kept_branch_holds_the_reviewed_changes_only(repo: Path) -> None:
     baseline = _git(["rev-parse", "HEAD"], repo)
     worktree = worktree_manager.create_worktree("run-1", "task-1", baseline)
     _agent_edits(worktree)
-
-    head = worktree_manager.commit_worktree_changes(worktree, "codeflow: task-1 (run run-1)")
-    worktree_manager.remove_worktree("run-1", "task-1", keep_branch=True)
+    gate = _snapshot(worktree)
+    # Written by an acceptance test after the diff was reviewed.
+    (worktree / "coverage.log").write_text("test output\n", encoding="utf-8")
+    (worktree / "docs" / "hello.txt").write_text("rewritten by a test\n", encoding="utf-8")
 
     branch = worktree_manager.branch_name("run-1", "task-1")
+    head = worktree_manager.commit_snapshot(worktree, branch, gate["result_tree"], "codeflow: task-1 (run run-1)")
+    worktree_manager.remove_worktree("run-1", "task-1", keep_branch=True)
+
     assert not worktree.exists()
-    assert _branch_exists(repo, branch)
     assert _git(["rev-parse", branch], repo) == head
     assert _git(["rev-parse", f"{branch}~1"], repo) == baseline
     committed = _git(["diff", "--name-only", baseline, branch], repo).splitlines()
     assert sorted(committed) == ["README.md", "docs/hello.txt"]
+    assert _git(["show", f"{branch}:docs/hello.txt"], repo) == "from the agent"
     assert _git(["log", "-1", "--format=%an <%ae>", branch], repo) == "CodeFlow <codeflow@localhost>"
     # The user's own checkout is untouched.
     assert _git(["rev-parse", "HEAD"], repo) == baseline
+    assert _git(["status", "--porcelain"], repo) == ""
+
+
+def test_snapshot_keeps_deletions_and_odd_file_names(repo: Path) -> None:
+    baseline = _git(["rev-parse", "HEAD"], repo)
+    worktree = worktree_manager.create_worktree("run-3", "task-3", baseline)
+    (worktree / "README.md").unlink()
+    (worktree / "a file*.txt").write_text("x\n", encoding="utf-8")
+
+    tree = worktree_manager.snapshot_changes(worktree, ["README.md", "a file*.txt"])
+
+    assert _git(["ls-tree", "--name-only", tree], repo).splitlines() == ["a file*.txt"]
 
 
 def test_commit_with_no_changes_keeps_branch_at_baseline(repo: Path) -> None:
     baseline = _git(["rev-parse", "HEAD"], repo)
     worktree = worktree_manager.create_worktree("run-2", "task-2", baseline)
-    assert worktree_manager.commit_worktree_changes(worktree, "noop") == baseline
+    tree = worktree_manager.snapshot_changes(worktree, [])
+    branch = worktree_manager.branch_name("run-2", "task-2")
+
+    assert worktree_manager.commit_snapshot(worktree, branch, tree, "noop") == baseline
+    assert worktree_manager.commit_snapshot(worktree, branch, "", "noop") == baseline
 
 
-def _finalize(store: RunStore, run_id: str, task_id: str, worktree: Path, status: str) -> None:
+def _finalize(
+    store: RunStore,
+    run_id: str,
+    task_id: str,
+    worktree: Path,
+    status: str,
+    diff_gate_result: dict[str, Any] | None = None,
+) -> None:
     bridge_finalize.finalize_execute_task_run(
         store=store,
         run_id=run_id,
@@ -106,7 +139,7 @@ def _finalize(store: RunStore, run_id: str, task_id: str, worktree: Path, status
         human_approved=None,
         contract={},
         runner_summary="",
-        diff_gate_result=None,
+        diff_gate_result=diff_gate_result,
         review_gate_result=None,
         baseline_ref="base",
         head_ref="head",
@@ -151,7 +184,7 @@ def test_finalize_keeps_branch_only_for_successful_runs(
     _agent_edits(worktree)
     monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run(final_status))
 
-    _finalize(store, run_id, task_id, worktree, status)
+    _finalize(store, run_id, task_id, worktree, status, _snapshot(worktree))
 
     branch = worktree_manager.branch_name(run_id, task_id)
     assert not worktree.exists()
@@ -180,12 +213,30 @@ def test_finalize_falls_back_to_cleanup_when_commit_fails(
     def _boom(*_args: Any, **_kwargs: Any) -> str:
         raise RuntimeError("commit failed")
 
-    monkeypatch.setattr(bridge_finalize.worktree_manager, "commit_worktree_changes", _boom)
+    monkeypatch.setattr(bridge_finalize.worktree_manager, "commit_snapshot", _boom)
     monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run("SUCCESS"))
 
     _finalize(store, run_id, task_id, worktree, "SUCCESS")
 
     assert not worktree.exists()
+    assert not _branch_exists(repo, worktree_manager.branch_name(run_id, task_id))
+    assert "RESULT_BRANCH_FAILED" in [event.get("event") for event in _events(store, run_id)]
+
+
+def test_finalize_does_not_keep_a_branch_without_the_reviewed_changes(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = RunStore(runs_root=tmp_path / "runs")
+    task_id = "task-no-snapshot"
+    run_id = store.create_run(task_id)
+    worktree = worktree_manager.create_worktree(run_id, task_id, _git(["rev-parse", "HEAD"], repo))
+    _agent_edits(worktree)
+    monkeypatch.setattr(bridge_finalize, "finalize_run", _fake_finalize_run("SUCCESS"))
+
+    _finalize(store, run_id, task_id, worktree, "SUCCESS", {"ok": True, "changed_files": ["README.md"]})
+
     assert not _branch_exists(repo, worktree_manager.branch_name(run_id, task_id))
     assert "RESULT_BRANCH_FAILED" in [event.get("event") for event in _events(store, run_id)]
 
@@ -205,4 +256,8 @@ def test_describe_run_result_prints_kept_branch(repo: Path, tmp_path: Path) -> N
 
     manifest_path.write_text(json.dumps({"task_id": task_id, "status": "FAILURE"}), encoding="utf-8")
     assert cli_command_helpers.describe_run_result(runs_root, run_id, repo) == ["status=FAILURE"]
+
+    _git(["branch", "-D", worktree_manager.branch_name(run_id, task_id)], repo)
+    manifest_path.write_text(json.dumps({"task_id": task_id, "status": "SUCCESS"}), encoding="utf-8")
+    assert cli_command_helpers.describe_run_result(runs_root, run_id, repo)[1].startswith("branch=none")
     assert not worktree.exists()

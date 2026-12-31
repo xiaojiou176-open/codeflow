@@ -11,6 +11,7 @@ from typing import Any
 from codeflow_orch.contract.validator import ContractValidator
 from codeflow_orch.scheduler import task_execution_review_helpers
 from codeflow_orch.store.run_store import RunStore
+from codeflow_orch.worktrees import manager as worktree_manager
 
 _TRUTHY_VALUES = {"1", "true", "yes", "y", "on"}
 _FALSY_VALUES = {"0", "false", "no", "n", "off"}
@@ -246,6 +247,14 @@ def run_runner_fix_review_flow_runtime(
             diff_gate["allowed_paths"] = list(allowed_paths)
         state.diff_gate_result = diff_gate
         state.diff_text = collect_diff_text_fn(worktree_path)
+        if diff_gate["ok"] and (worktree_path / ".git").exists():
+            # Record the reviewed content now: acceptance tests may write more files later.
+            try:
+                diff_gate["result_tree"] = worktree_manager.snapshot_changes(
+                    worktree_path, diff_gate.get("changed_files", [])
+                )
+            except Exception as exc:  # noqa: BLE001
+                diff_gate["result_tree_error"] = str(exc)
         store.write_diff(run_id, state.diff_text)
         store.write_git_patch(run_id, task_id, state.diff_text)
         store.write_diff_names(run_id, diff_gate.get("changed_files", []))

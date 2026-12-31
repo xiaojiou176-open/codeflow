@@ -335,3 +335,32 @@ def test_scheduler_reviewer_fallback_and_review_failed(tmp_path: Path, monkeypat
     manifest = json.loads((runs_root / run_id / "manifest.json").read_text(encoding="utf-8"))
     assert manifest.get("status") == "FAILURE"
     assert manifest.get("failure_reason") == "review failed"
+
+
+def test_scheduler_success_branch_holds_only_the_reviewed_changes(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    runtime_root = tmp_path / "runtime"
+    runs_root = runtime_root / "runs"
+    monkeypatch.setenv("CODEFLOW_RUNTIME_ROOT", str(runtime_root))
+    monkeypatch.setenv("CODEFLOW_RUNS_ROOT", str(runs_root))
+    monkeypatch.setenv("CODEFLOW_WORKTREE_ROOT", str(runtime_root / "worktrees"))
+    contract_path = tmp_path / "contract.json"
+    _write_json(contract_path, _base_contract("task_branch"))
+
+    def _tests_that_leave_files(worktree_path: Path, *args, **kwargs):
+        (worktree_path / "coverage.log").write_text("written by the test command", encoding="utf-8")
+        return {"ok": True, "reports": [_test_report("PASS", 0)]}
+
+    monkeypatch.setattr(sched, "run_acceptance_tests", _tests_that_leave_files)
+    monkeypatch.chdir(repo)
+
+    run_id = Orchestrator(repo).execute_task(contract_path, mock_mode=True)
+
+    manifest = json.loads((runs_root / run_id / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest.get("status") == "SUCCESS", manifest.get("failure_reason")
+    branch = f"codeflow-run-{run_id}-task_branch"
+    changed = subprocess.run(
+        ["git", "diff", "--name-only", "HEAD", branch], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.split()
+    assert changed == ["output.txt"]

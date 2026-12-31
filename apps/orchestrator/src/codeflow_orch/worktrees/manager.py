@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import os
 import re
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 
@@ -18,12 +20,20 @@ _PROCESS_LOCK_GUARD = threading.Lock()
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
 
 
-def _run_git(args: list[str], repo_root: Path) -> subprocess.CompletedProcess[str]:
+def _run_git(
+    args: list[str],
+    repo_root: Path,
+    *,
+    env: dict[str, str] | None = None,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         args,
         cwd=repo_root,
         capture_output=True,
         text=True,
+        env=env,
+        input=stdin,
     )
 
 
@@ -114,9 +124,6 @@ def branch_name(run_id: str, task_id: str) -> str:
     return _branch_name(run_id, task_id)
 
 
-_RUNTIME_ARTIFACT_NAMES = ("patch.diff", "diff_name_only.txt", "mock_output.txt")
-
-
 def _git_identity_args(worktree_path: Path) -> list[str]:
     args: list[str] = []
     for key, fallback in (("user.name", "CodeFlow"), ("user.email", "codeflow@localhost")):
@@ -126,29 +133,45 @@ def _git_identity_args(worktree_path: Path) -> list[str]:
     return args
 
 
-def commit_worktree_changes(worktree_path: Path, message: str) -> str:
-    """Commit everything the agent changed in the worktree to its branch.
-
-    Runtime scratch files at the worktree root (the same ones left out of
-    patch.diff) are not committed. Returns the branch HEAD after the commit;
-    if there was nothing to commit, returns the unchanged HEAD.
-    """
-    add = ["git", "add", "-A", "--", "."]
-    _ensure_git_ok(_run_git(add, worktree_path), add)
-    for name in _RUNTIME_ARTIFACT_NAMES:
-        if (worktree_path / name).exists():
-            unstage = ["git", "reset", "-q", "--", name]
-            _ensure_git_ok(_run_git(unstage, worktree_path), unstage)
-    staged = _run_git(["git", "diff", "--cached", "--quiet"], worktree_path)
-    if staged.returncode == 1:
-        commit = ["git", *_git_identity_args(worktree_path), "commit", "--no-verify", "-q", "-m", message]
-        _ensure_git_ok(_run_git(commit, worktree_path), commit)
-    elif staged.returncode != 0:
-        _ensure_git_ok(staged, ["git", "diff", "--cached", "--quiet"])
-    head = ["git", "rev-parse", "HEAD"]
-    result = _run_git(head, worktree_path)
-    _ensure_git_ok(result, head)
+def _git_line(args: list[str], cwd: Path) -> str:
+    result = _run_git(args, cwd)
+    _ensure_git_ok(result, args)
     return result.stdout.strip()
+
+
+def snapshot_changes(worktree_path: Path, changed_files: list[str]) -> str:
+    """Return a git tree of HEAD plus `changed_files` as they are in the worktree now.
+
+    Taken right after the diff gate, so the result branch holds the reviewed
+    changes only and not files that acceptance tests write afterwards. Works in a
+    scratch index, so the worktree's own index stays untouched.
+    """
+    with tempfile.TemporaryDirectory(prefix="codeflow-index-") as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        paths = "".join(f"{name}\0" for name in changed_files)
+        for cmd, stdin in (
+            (["git", "read-tree", "HEAD"], None),
+            (["git", "update-index", "--add", "--remove", "-z", "--stdin"], paths),
+            (["git", "write-tree"], None),
+        ):
+            result = _run_git(cmd, worktree_path, env=env, stdin=stdin)
+            _ensure_git_ok(result, cmd)
+        return result.stdout.strip()
+
+
+def commit_snapshot(worktree_path: Path, branch: str, tree: str, message: str) -> str:
+    """Commit `tree` on top of the worktree HEAD, point `branch` at it and return the commit.
+
+    With an empty `tree`, or one equal to HEAD's, there is nothing to commit and
+    the branch stays at HEAD.
+    """
+    head = _git_line(["git", "rev-parse", "HEAD"], worktree_path)
+    if not tree or tree == _git_line(["git", "rev-parse", "HEAD^{tree}"], worktree_path):
+        return head
+    commit_cmd = ["git", *_git_identity_args(worktree_path), "commit-tree", "--no-gpg-sign", tree, "-p", head]
+    commit = _git_line([*commit_cmd, "-m", message], worktree_path)
+    _git_line(["git", "update-ref", f"refs/heads/{branch}", commit], worktree_path)
+    return commit
 
 
 def delete_branch(run_id: str, task_id: str) -> None:
