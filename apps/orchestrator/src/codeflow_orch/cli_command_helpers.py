@@ -251,6 +251,9 @@ def describe_run_result(runs_root: Path, run_id: str, repo_root: Path) -> list[s
         return []
     status = str(manifest.get("status") or "")
     lines = [f"status={status}"] if status else []
+    reason = str(manifest.get("failure_reason") or "")
+    if reason and status != "SUCCESS":
+        lines.append(f"reason={reason}")
     task_id = str(manifest.get("task_id") or "")
     if status != "SUCCESS" or not task_id:
         return lines

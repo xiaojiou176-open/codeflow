@@ -489,6 +489,7 @@
       "path": "apps/orchestrator/src/codeflow_orch/scheduler/policy_pipeline.py",
       "keys": [
         "CODEFLOW_ALLOW_CODEX_EXEC",
+        "CODEFLOW_CODEX_HOME",
         "CODEFLOW_MCP_ONLY"
       ]
     },

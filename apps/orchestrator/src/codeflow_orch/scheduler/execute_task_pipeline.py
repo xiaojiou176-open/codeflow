@@ -81,19 +81,13 @@ def prepare_execution_setup(
     runner_name = runtime_runner or os.getenv("CODEFLOW_RUNNER", "agents").strip().lower()
     allow_codex_exec = allow_codex_exec_fn()
     parent_task_id = str(contract.get("parent_task_id", "")).strip()
-    diagnostic_root_override = os.getenv("CODEFLOW_DIAGNOSTIC_RUNS_ROOT", "").strip()
-    runs_root_override = os.getenv("CODEFLOW_RUNS_ROOT", "").strip()
-    diagnostic_mode = (
-        runner_name == "codex"
-        and allow_codex_exec
-        and not parent_task_id
-        and (bool(diagnostic_root_override) or not bool(runs_root_override))
-        and (not mock_mode or bool(diagnostic_root_override))
-    )
+    # Opt-in only: by default every run goes to the normal runs root, where `run`, `replay`
+    # and the dashboard look for it.
+    diagnostic_root = os.getenv("CODEFLOW_DIAGNOSTIC_RUNS_ROOT", "").strip()
+    diagnostic_mode = runner_name == "codex" and allow_codex_exec and not parent_task_id and bool(diagnostic_root)
     if diagnostic_mode:
-        raw_root = diagnostic_root_override or ".runtime-cache/codeflow/runs_diagnostic"
-        diagnostic_root = Path(raw_root) if raw_root else Path(".runtime-cache/codeflow/runs_diagnostic")
-        store = run_store_cls(runs_root=diagnostic_root)
+        # Absolute, like the default runs root: artifact paths are resolved and made relative to it.
+        store = run_store_cls(runs_root=(repo_root / diagnostic_root).resolve())
 
     task_id = contract.get("task_id", "task")
     run_id = store.create_run(task_id)
