@@ -86,7 +86,7 @@ CODEFLOW_API_TOKEN=dev-token NEXT_PUBLIC_CODEFLOW_API_BASE=http://127.0.0.1:1000
 
 Open `http://127.0.0.1:3100/runs`.
 
-The browser never gets the token; the dashboard server adds it. Keep `--hostname 127.0.0.1`, because anyone who can reach this port can use the token. To compare two runs from the page, also set `NEXT_PUBLIC_CODEFLOW_OPERATOR_ROLE=OWNER`. `next dev` rewrites `apps/dashboard/next-env.d.ts`; `git checkout` puts it back.
+The browser never gets the token; the dashboard server adds it. Keep `--hostname 127.0.0.1`, because anyone who can reach this port can use the token. The Approvals page and the `Compare` button also need `NEXT_PUBLIC_CODEFLOW_OPERATOR_ROLE=OWNER` in terminal 2. `next dev` rewrites `apps/dashboard/AGENTS.md` and `next-env.d.ts`; `git checkout` puts them back.
 
 ## Your data
 
