@@ -47,7 +47,7 @@ app.add_typer(cleanup_app, name="cleanup")
 def _repo_root() -> Path:
     return cli_runtime_helpers.repo_root()
 def _runs_root() -> Path:
-    return cli_runtime_helpers.runs_root(_repo_root())
+    return load_config().runs_root
 def _equilibrium_health_url(base_url: str) -> str:
     return cli_coverage_helpers.equilibrium_health_url(base_url)
 def _equilibrium_healthcheck(base_url: str, timeout_sec: float = 1.5) -> bool:
@@ -149,6 +149,14 @@ def doctor() -> None:
     console.print(table)
 
 
+def _print_run_result(run_id: str) -> None:
+    success, lines = cli_command_helpers.describe_run_result(_runs_root(), run_id, _repo_root())
+    for line in lines:
+        typer.echo(line)
+    if not success:
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def run(
     contract_path: Path,
@@ -182,6 +190,7 @@ def run(
         if not follow:
             run_id = orch.execute_task(contract_path, mock_mode=mock)
             console.print(f"run_id={run_id}")
+            _print_run_result(run_id)
             return
         run_id = cli_command_helpers.execute_task_with_follow(
             orchestrator=orch,
@@ -195,6 +204,7 @@ def run(
             tail_events_fn=_tail_events,
         )
         console.print(f"run_id={run_id}")
+        _print_run_result(run_id)
     finally:
         if prev_force_unlock is None:
             os.environ.pop("CODEFLOW_FORCE_UNLOCK", None)

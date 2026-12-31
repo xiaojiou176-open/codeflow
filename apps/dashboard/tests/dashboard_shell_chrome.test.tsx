@@ -49,22 +49,8 @@ describe("DashboardShellChrome", () => {
     window.localStorage.clear();
   });
 
-  it("renders landing chrome with compact nav and landing brand", () => {
-    render(
-      <DashboardShellChrome>
-        <div>content</div>
-      </DashboardShellChrome>,
-    );
-
-    expect(screen.getByRole("link", { name: "Codeflow" })).toHaveTextContent("OVC");
-    expect(screen.getByTestId("app-nav")).toHaveAttribute("data-compact", "true");
-    expect(screen.queryByText("Governance view")).not.toBeInTheDocument();
-    expect(screen.queryByText("Live verification required")).not.toBeInTheDocument();
-    expect(screen.queryByText("Page-level status")).not.toBeInTheDocument();
-  });
-
-  it("renders non-landing chrome with live badges and full brand", () => {
-    mockPathname.mockReturnValue("/command-tower");
+  it.each(["/", "/runs"])("shows the CodeFlow header and the full navigation on %s", (pathname) => {
+    mockPathname.mockReturnValue(pathname);
 
     render(
       <DashboardShellChrome>
@@ -72,12 +58,11 @@ describe("DashboardShellChrome", () => {
       </DashboardShellChrome>,
     );
 
-    expect(screen.getByRole("link", { name: "Codeflow" })).toHaveTextContent("Codeflow");
+    expect(screen.getByRole("link", { name: "CodeFlow" })).toHaveAttribute("href", "/");
     expect(screen.getByTestId("app-nav")).toHaveAttribute("data-compact", "false");
-    expect(screen.getByText("Live operator shell")).toBeInTheDocument();
-    expect(screen.getByText("Operator shell")).toBeInTheDocument();
-    expect(screen.getByText("Live read-back")).toBeInTheDocument();
-    expect(screen.getByText("Page contract")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch to Chinese" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Skip to dashboard content" })).toHaveAttribute("href", "#dashboard-content");
+    expect(screen.queryByText(/command tower|operator shell|live read-back|page contract/i)).not.toBeInTheDocument();
   });
 
   it("adopts stored zh-CN locale from browser state and refreshes once", async () => {
@@ -90,7 +75,7 @@ describe("DashboardShellChrome", () => {
       </DashboardShellChrome>,
     );
 
-    await waitFor(() => expect(screen.getByText("实时操作壳层")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("app-nav")).toHaveTextContent("控制台导航"));
     expect(screen.getByRole("button", { name: "切换到英文" })).toBeInTheDocument();
     expect(mockRefresh).toHaveBeenCalled();
   });
@@ -105,7 +90,7 @@ describe("DashboardShellChrome", () => {
       </DashboardShellChrome>,
     );
 
-    await waitFor(() => expect(screen.getByText("实时操作壳层")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("app-nav")).toHaveTextContent("控制台导航"));
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(UI_LOCALE_STORAGE_KEY)).toBe("zh-CN");
   });
@@ -121,7 +106,7 @@ describe("DashboardShellChrome", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Switch to Chinese" }));
 
-    await waitFor(() => expect(screen.getByText("实时操作壳层")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("app-nav")).toHaveTextContent("控制台导航"));
     expect(window.localStorage.getItem(UI_LOCALE_STORAGE_KEY)).toBe("zh-CN");
     expect(mockRefresh).toHaveBeenCalled();
   });

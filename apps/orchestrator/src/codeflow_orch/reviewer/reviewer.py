@@ -228,6 +228,7 @@ class CodexReviewer:
         proc = subprocess.Popen(
             cmd,
             cwd=worktree_path,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

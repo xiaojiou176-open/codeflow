@@ -141,6 +141,6 @@ fi
 
 echo "🔐 API auth required: $API_AUTH_REQUIRED"
 NEXT_PUBLIC_CODEFLOW_API_BASE="http://$HOST:$API_PORT" \
-NEXT_PUBLIC_CODEFLOW_API_TOKEN="$dashboard_api_token" \
+CODEFLOW_API_TOKEN="$dashboard_api_token" \
 PORT="$DASHBOARD_PORT" \
 bash scripts/run_workspace_app.sh dashboard dev

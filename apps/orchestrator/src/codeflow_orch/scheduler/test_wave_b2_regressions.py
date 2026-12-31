@@ -47,7 +47,8 @@ def test_cli_force_unlock_scoped_to_allowed_paths(tmp_path: Path, monkeypatch) -
 
     runner = CliRunner()
     result = runner.invoke(cli.app, ["run", str(contract_path), "--mock", "--force-unlock"])
-    assert result.exit_code == 0
+    assert result.exit_code == 1
+    assert "could not read run manifest" in result.output
     assert captured == [["apps/orchestrator/src/codeflow_orch/scheduler/scheduler.py"]]
 
 

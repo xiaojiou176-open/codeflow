@@ -104,7 +104,7 @@
           "retry_backoff_sec": 0
         },
         "rollback": {
-          "strategy": "git_reset_hard",
+          "strategy": "worktree_drop",
           "baseline_ref": "HEAD"
         },
         "evidence_links": [],
@@ -176,7 +176,7 @@
           "retry_backoff_sec": 0
         },
         "rollback": {
-          "strategy": "git_reset_hard",
+          "strategy": "worktree_drop",
           "baseline_ref": "HEAD"
         },
         "evidence_links": [],
@@ -250,7 +250,7 @@
           "retry_backoff_sec": 0
         },
         "rollback": {
-          "strategy": "git_reset_hard",
+          "strategy": "worktree_drop",
           "baseline_ref": "HEAD"
         },
         "evidence_links": [],
@@ -324,7 +324,7 @@
           "retry_backoff_sec": 0
         },
         "rollback": {
-          "strategy": "git_reset_hard",
+          "strategy": "worktree_drop",
           "baseline_ref": "HEAD"
         },
         "evidence_links": [],
@@ -400,7 +400,7 @@
           "retry_backoff_sec": 0
         },
         "rollback": {
-          "strategy": "git_reset_hard",
+          "strategy": "worktree_drop",
           "baseline_ref": "HEAD"
         },
         "evidence_links": [],

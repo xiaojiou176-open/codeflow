@@ -1,6 +1,6 @@
 <svg width="1280" height="420" viewBox="0 0 1280 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">OpenVibeCoding studio preview</title>
-  <desc id="desc">Preview card for OpenVibeCoding showing a practical promise and three concrete outcomes.</desc>
+  <title id="title">CodeFlow studio preview</title>
+  <desc id="desc">Preview card for CodeFlow showing a practical promise and three concrete outcomes.</desc>
   <defs>
     <linearGradient id="bg" x1="78" y1="32" x2="1190" y2="382" gradientUnits="userSpaceOnUse">
       <stop stop-color="#0F172A"/>
@@ -21,7 +21,7 @@
   <circle cx="1124" cy="238" r="92" fill="url(#orbB)" fill-opacity="0.18"/>
   <rect x="86" y="72" width="246" height="34" rx="17" fill="#0B1220" stroke="#334155"/>
   <text x="108" y="94" fill="#E2E8F0" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" font-weight="700">xiaojiou176-open studio system</text>
-  <text x="86" y="164" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="52" font-weight="800">OpenVibeCoding</text>
+  <text x="86" y="164" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="52" font-weight="800">CodeFlow</text>
   <text x="86" y="212" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="600">Run governed AI tasks, inspect evidence bundles,</text>
   <text x="86" y="246" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="600">and replay failures without guessing.</text>
   <rect x="86" y="292" width="172" height="30" rx="15" fill="#111827" stroke="#1F2937"/>

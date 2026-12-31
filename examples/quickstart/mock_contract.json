@@ -1,0 +1,69 @@
+{
+  "task_id": "quickstart_mock_hello",
+  "owner_agent": {
+    "role": "WORKER",
+    "agent_id": "agent-1",
+    "codex_thread_id": ""
+  },
+  "assigned_agent": {
+    "role": "WORKER",
+    "agent_id": "agent-1",
+    "codex_thread_id": ""
+  },
+  "inputs": {
+    "spec": "Create docs/demo/hello.txt",
+    "artifacts": []
+  },
+  "required_outputs": [
+    {
+      "name": "docs/demo/hello.txt",
+      "type": "file",
+      "acceptance": "file exists"
+    }
+  ],
+  "allowed_paths": [
+    "docs/demo"
+  ],
+  "forbidden_actions": [
+    "rm -rf",
+    "git push"
+  ],
+  "acceptance_tests": [
+    {
+      "name": "hello-file-present",
+      "cmd": "git grep --untracked -q mock -- docs/demo/hello.txt",
+      "must_pass": true
+    }
+  ],
+  "tool_permissions": {
+    "filesystem": "workspace-write",
+    "shell": "never",
+    "network": "deny",
+    "mcp_tools": [
+      "codex"
+    ]
+  },
+  "timeout_retry": {
+    "timeout_sec": 120,
+    "max_retries": 0,
+    "retry_backoff_sec": 1
+  },
+  "rollback": {
+    "strategy": "worktree_drop",
+    "baseline_ref": "HEAD"
+  },
+  "evidence_links": [],
+  "log_refs": {
+    "run_id": "",
+    "paths": {
+      "codex_jsonl": "",
+      "codex_transcript": "",
+      "git_diff": "",
+      "tests_log": "",
+      "trace_id": ""
+    }
+  },
+  "mcp_tool_set": [
+    "01-filesystem"
+  ]
+}

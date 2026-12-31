@@ -144,4 +144,12 @@ describe("run compare decision surface", () => {
     expect(screen.getByText("Compare report")).toBeInTheDocument();
     expect(screen.getByText("Replay compare")).toBeInTheDocument();
   });
+
+  it.each(["reports", "run"])("distinguishes a failed %s request from a missing comparison", async (part) => {
+    const load = part === "reports" ? fetchReports : fetchRun;
+    vi.mocked(load).mockRejectedValueOnce(new Error("offline"));
+    render(await RunComparePage({ params: Promise.resolve({ id: "run-compare-1" }) }));
+    expect(screen.getByRole("alert")).toHaveTextContent(`Could not load the ${part}`);
+    expect(screen.queryByText("Observation only")).not.toBeInTheDocument();
+  });
 });

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">OpenVibeCoding social preview source</title>
-  <desc id="desc">Social preview artwork for OpenVibeCoding showing PM request, Command Tower, and Proof and Replay in one repo-backed command tower.</desc>
+  <title id="title">CodeFlow social preview source</title>
+  <desc id="desc">Social preview artwork for CodeFlow showing PM request, Command Tower, and Proof and Replay in one repo-backed command tower.</desc>
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0b1623"/>
@@ -16,7 +16,7 @@
   <rect x="86" y="68" rx="18" ry="18" width="352" height="48" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.16)"/>
   <text x="104" y="100" fill="#f0a264" font-family="'Trebuchet MS', Verdana, sans-serif" font-size="24" font-weight="700" letter-spacing="0.06em">REPO-BACKED COMMAND TOWER</text>
 
-  <text x="86" y="176" fill="#f6f1e8" font-family="Georgia, 'Times New Roman', serif" font-size="70" font-weight="700">OpenVibeCoding</text>
+  <text x="86" y="176" fill="#f6f1e8" font-family="Georgia, 'Times New Roman', serif" font-size="70" font-weight="700">CodeFlow</text>
   <text x="86" y="226" fill="#dce8ef" font-family="'Trebuchet MS', Verdana, sans-serif" font-size="34" font-weight="700">
     The open command tower for AI engineering
   </text>

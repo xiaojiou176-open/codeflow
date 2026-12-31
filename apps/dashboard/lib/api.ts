@@ -28,9 +28,20 @@ import type {
   WorkflowDetailPayload,
   WorkflowRecord,
 } from "./types";
-import { resolveDashboardApiBase, resolveDashboardOperatorRoleEnv } from "./env";
+import { resolveDashboardOperatorRoleEnv, resolveServerApiBase } from "./env";
+import { BROWSER_API_PROXY_PATH } from "./apiProxyPath";
 
-const API_BASE = resolveDashboardApiBase();
+// Server-side code calls the orchestrator directly with the token from the
+// server environment. Browser code goes through the same-origin proxy route
+// (app/codeflow-api), which adds the token on the server.
+export function resolveApiBaseForRuntime(): string {
+  if (typeof window !== "undefined") {
+    return `${window.location?.origin ?? ""}${BROWSER_API_PROXY_PATH}`;
+  }
+  return resolveServerApiBase();
+}
+
+const API_BASE = resolveApiBaseForRuntime();
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
 const API_PATHS = FRONTEND_API_CONTRACT.paths;
 const API_QUERY = FRONTEND_API_CONTRACT.query;
@@ -83,7 +94,11 @@ function resolveRequestPath(input: RequestInfo | URL): string {
 
   try {
     const resolved = new URL(candidate, API_BASE);
-    return `${resolved.pathname}${resolved.search}`;
+    // Errors name the API route, without the browser's proxy prefix.
+    const pathname = resolved.pathname.startsWith(`${BROWSER_API_PROXY_PATH}/`)
+      ? resolved.pathname.slice(BROWSER_API_PROXY_PATH.length)
+      : resolved.pathname;
+    return `${pathname}${resolved.search}`;
   } catch {
     return candidate;
   }

@@ -60,27 +60,15 @@ def test_collect_diff_text_ignores_runtime_artifacts(tmp_path: Path) -> None:
     assert "diff_name_only.txt" not in diff_text
 
 
-def test_collect_diff_text_uses_no_index_path_separator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    captured: list[list[str]] = []
-
-    def _fake_git(args: list[str], cwd: Path) -> str:
-        if args[:3] == ["git", "status", "--porcelain"]:
-            return "?? --danger.txt\n"
-        return ""
-
-    def _fake_git_allow_nonzero(args: list[str], cwd: Path, allowed: tuple[int, ...] = (0, 1)) -> str:
-        captured.append(list(args))
-        return ""
-
-    monkeypatch.setattr(sched.runtime_utils, "git", _fake_git)
-    monkeypatch.setattr(sched.runtime_utils, "git_allow_nonzero", _fake_git_allow_nonzero)
-
-    sched._collect_diff_text(tmp_path)
-
-    assert any(
-        cmd[:6] == ["git", "diff", "--no-index", "/dev/null", "--", "--danger.txt"]
-        for cmd in captured
-    )
+def test_collect_diff_text_handles_option_like_and_quoted_names(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    name = "--danger file.txt"
+    (repo / name).write_text("new\n", encoding="utf-8")
+    patch = sched._collect_diff_text(repo)
+    assert name in patch
+    subprocess.run(["git", "apply", "--cached", "-"], input=patch, text=True, cwd=repo, check=True)
+    assert subprocess.check_output(["git", "show", f":{name}"], cwd=repo) == b"new\n"
 
 
 def test_apply_rollback_paths(tmp_path: Path, monkeypatch) -> None:

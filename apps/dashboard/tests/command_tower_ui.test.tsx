@@ -222,16 +222,17 @@ describe("command tower ui surfaces", () => {
     render(<AppNav />);
 
     expect(screen.getByRole("navigation", { name: "Dashboard navigation" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Command Tower" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
   it("supports zh-CN dashboard navigation copy when locale is provided", () => {
     render(<AppNav locale="zh-CN" />);
 
     expect(screen.getByRole("navigation", { name: "控制台导航" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "指挥塔" })).toBeInTheDocument();
-    expect(screen.getByText(/低频工具\s*8/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "会话" })).toBeInTheDocument();
+    expect(screen.getByText("更多工具")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "指挥塔" })).not.toBeInTheDocument();
   });
 
   it("keeps command tower page copy aligned across locales", () => {

@@ -31,8 +31,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Home from "../app/page";
-import RunsPage from "../app/runs/page";
-import { buildRunsMetadata } from "../app/runs/page";
 import { buildDashboardLayoutMetadata } from "../app/layout";
 import DashboardShellChrome from "../components/DashboardShellChrome";
 import { fetchRuns, fetchWorkflows } from "../lib/api";
@@ -486,95 +484,6 @@ describe("dashboard home run-summary clarity", () => {
     })).length).toBeGreaterThan(0);
   });
 
-  it("renders runs governance entry and status-filter links for failed-focused triage", async () => {
-    mockFetchRuns.mockResolvedValueOnce([
-      { run_id: "run-fail-1", task_id: "task-fail-1", status: "FAILED" },
-      { run_id: "run-running-1", task_id: "task-running-1", status: "RUNNING" },
-      { run_id: "run-success-1", task_id: "task-success-1", status: "SUCCESS" },
-    ] as never[]);
-
-    render(await RunsPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("link", { name: "Open failed proof lane" })).toHaveAttribute("href", "/runs?status=FAILED");
-    expect(screen.getByRole("link", { name: "View failed events" })).toHaveAttribute("href", "/events");
-    expect(screen.getByRole("link", { name: "All runs" })).toHaveAttribute("href", "/runs");
-    expect(screen.getByRole("link", { name: "Failed" })).toHaveAttribute("href", "/runs?status=FAILED");
-    expect(screen.getByRole("link", { name: "Running" })).toHaveAttribute("href", "/runs?status=RUNNING");
-    expect(screen.getByRole("link", { name: "Succeeded" })).toHaveAttribute("href", "/runs?status=SUCCESS");
-  });
-
-  it("falls back governance CTA to PM creation when there is no failure", async () => {
-    mockFetchRuns.mockResolvedValueOnce([
-      { run_id: "run-success-2", task_id: "task-success-2", status: "SUCCESS" },
-    ] as never[]);
-
-    render(await RunsPage({ searchParams: Promise.resolve({ status: "SUCCESS" }) }));
-
-    expect(screen.getByRole("link", { name: "Start a new task" })).toHaveAttribute("href", "/pm");
-    expect(screen.queryByRole("link", { name: "View failed events" })).not.toBeInTheDocument();
-  });
-
-  it("renders zh-CN high-failure triage and first-screen limit for array status filters", async () => {
-    mockCookies.mockResolvedValueOnce({
-      get: (name: string) => (name === "codeflow.ui.locale" ? { value: "zh-CN" } : undefined),
-      toString: () => "codeflow.ui.locale=zh-CN",
-    });
-    const zhRunsCopy = getUiCopy("zh-CN").dashboard.runsPage;
-    mockFetchRuns.mockResolvedValueOnce([
-      { run_id: "run-failed-1", task_id: "task-failed-1", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先排查" },
-      { run_id: "run-failed-2", task_id: "task-failed-2", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先回放" },
-      { run_id: "run-failed-3", task_id: "task-failed-3", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先止血" },
-      { run_id: "run-failed-4", task_id: "task-failed-4", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先核对" },
-      { run_id: "run-failed-5", task_id: "task-failed-5", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先补证据" },
-      { run_id: "run-failed-6", task_id: "task-failed-6", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先复核" },
-      { run_id: "run-failed-7", task_id: "task-failed-7", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先确认" },
-      { run_id: "run-failed-8", task_id: "task-failed-8", status: "FAILED", outcome_type: "blocked", action_hint_zh: "先检查" },
-      { run_id: "run-success-zh", task_id: "task-success-zh", status: "SUCCESS", outcome_type: "proof_ready", action_hint_zh: "可分享" },
-    ] as never[]);
-
-    render(await RunsPage({ searchParams: Promise.resolve({ status: ["FAILED"] }) }));
-
-    expect(screen.getByRole("heading", { name: zhRunsCopy.title })).toBeInTheDocument();
-    expect(screen.getByText(zhRunsCopy.failureHeadline(8))).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: zhRunsCopy.operatorPrimaryActionFailed })).toHaveAttribute("href", "/runs?status=FAILED");
-    expect(screen.getByRole("link", { name: zhRunsCopy.operatorSecondaryAction })).toHaveAttribute("href", "/events");
-    expect(screen.getByRole("status")).toHaveTextContent(zhRunsCopy.firstScreenLimit(8));
-  });
-
-  it("renders degraded read-only snapshot guidance when runs fetch falls back with a warning", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const enRunsCopy = getUiCopy("en").dashboard.runsPage;
-    mockFetchRuns.mockRejectedValueOnce(new Error("runs api unavailable"));
-
-    render(await RunsPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByText(enRunsCopy.warningTitle)).toBeInTheDocument();
-    expect(screen.getByText(enRunsCopy.warningNextStep)).toBeInTheDocument();
-    expect(screen.getByText("Verify the current read-only snapshot first")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Inspect visible runs" })).toHaveAttribute("href", "/runs");
-    expect(screen.queryByRole("link", { name: enRunsCopy.operatorSecondaryAction })).not.toBeInTheDocument();
-
-    consoleSpy.mockRestore();
-  });
-
-  it("exports locale-aware runs metadata", () => {
-    const enMetadata = buildRunsMetadata("en");
-    const zhMetadata = buildRunsMetadata("zh-CN");
-
-    expect(enMetadata.title).toBe("Proof & Replay | Codeflow");
-    expect(String(enMetadata.description)).toContain("replay posture");
-    expect(zhMetadata.title).toBe("证明与回放 | Codeflow");
-    expect(String(zhMetadata.description)).toContain("证明与回放桌面");
-  });
-
-  it("renders the English runs desk with English-first copy", async () => {
-    render(await RunsPage({ searchParams: Promise.resolve({}) }));
-
-    expect(screen.getByRole("heading", { name: "Proof & Replay" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "证明与回放" })).not.toBeInTheDocument();
-    expect(screen.getByText("This desk should answer one question first: which run deserves proof right now.")).toBeInTheDocument();
-  });
-
   it("shows degraded risk summary when runs data is unavailable", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockFetchRuns.mockRejectedValueOnce(new Error("runs down"));
@@ -604,10 +513,11 @@ describe("dashboard home run-summary clarity", () => {
 
     expect(screen.getByRole("link", { name: "Skip to dashboard content" })).toHaveAttribute("href", "#dashboard-content");
     expect(screen.getAllByLabelText("Dashboard navigation").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: "Codeflow" })).toBeInTheDocument();
-    expect(screen.getByText("plan / delegate / track / resume / prove")).toBeInTheDocument();
-    expect(screen.getByText("Codeflow command tower")).toBeInTheDocument();
-    expect(screen.getByLabelText("Platform status overview")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CodeFlow" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Runs" })).toHaveAttribute("href", "/runs");
+    expect(screen.getByRole("link", { name: "Task files" })).toHaveAttribute("href", "/contracts");
+    expect(screen.queryByText("plan / delegate / track / resume / prove")).not.toBeInTheDocument();
+    expect(screen.queryByText(/command tower/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Operator shell")).not.toBeInTheDocument();
     expect(screen.queryByText("Live read-back")).not.toBeInTheDocument();
     expect(screen.queryByText("Page contract")).not.toBeInTheDocument();
@@ -626,16 +536,13 @@ describe("dashboard home run-summary clarity", () => {
     expect(metadata.description).toContain("AI 编码不缺模型");
     expect(screen.getByRole("link", { name: "跳到控制台主内容" })).toHaveAttribute("href", "#dashboard-content");
     expect(screen.getAllByLabelText("控制台导航").length).toBeGreaterThan(0);
-    expect(screen.getByText("规划 · 派工 · 追踪 · 续跑 · 验真")).toBeInTheDocument();
-    expect(screen.getByText("Codeflow 指挥塔")).toBeInTheDocument();
-    expect(screen.getByLabelText("平台状态概览")).toBeInTheDocument();
-    expect(screen.getByText("实时操作壳层")).toBeInTheDocument();
     expect(screen.queryByText("Live operator shell")).not.toBeInTheDocument();
+    expect(screen.queryByText("Codeflow 指挥塔")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "切换到英文" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "控制台导航" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "指挥塔" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "工作流案例" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "证明与回放" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "会话" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "工作流" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "运行记录" })).toHaveAttribute("href", "/runs");
     expect(screen.queryByText("低频工具 8")).not.toBeInTheDocument();
   });
 });

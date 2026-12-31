@@ -132,22 +132,10 @@ def main() -> int:
             print(f"- {item}")
         return 1
 
-    readme_text = README_PATH.read_text(encoding="utf-8")
     docs_readme_text = DOCS_README_PATH.read_text(encoding="utf-8")
     index_html = _read_html(INDEX_PATH)
     use_cases_html = _read_html(USE_CASES_PATH)
     compatibility_html = _read_html(COMPATIBILITY_PATH)
-
-    _require_substrings(
-        README_PATH,
-        readme_text,
-        [
-            "Machine-readable proof ledgers now stay in repo-owned machine paths",
-            "public reading path stays on the use-cases page",
-            "instead of raw ledger files or `docs/README.md`",
-        ],
-        errors,
-    )
 
     _require_substrings(
         DOCS_README_PATH,

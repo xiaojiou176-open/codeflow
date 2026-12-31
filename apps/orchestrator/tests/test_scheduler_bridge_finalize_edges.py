@@ -121,7 +121,7 @@ def test_finalize_run_covers_fail_test_status_integrity_and_temporal_error(tmp_p
     assert temporal_events[-1]["level"] == "ERROR"
 
 
-def test_finalize_execute_task_run_releases_lock_and_worktree(monkeypatch, tmp_path: Path) -> None:
+def test_finalize_execute_task_run_failure_releases_lock_and_worktree(monkeypatch, tmp_path: Path) -> None:
     store = RunStore(runs_root=tmp_path / "runs")
     run_id = store.create_run("task-finalize-execute")
     calls: dict[str, Any] = {"release": [], "remove": [], "finalize_kwargs": {}}
@@ -141,7 +141,7 @@ def test_finalize_execute_task_run_releases_lock_and_worktree(monkeypatch, tmp_p
         locked=True,
         allowed_paths=["apps/orchestrator/tests/test_scheduler_bridge_finalize_edges.py"],
         worktree_path=Path("/tmp/worktree-path"),
-        status="SUCCESS",
+        status="FAILURE",
         failure_reason="",
         manifest={"run_id": run_id},
         attempt=1,

@@ -41,6 +41,12 @@ export function resolveDashboardApiBase(): string {
   return FRONTEND_API_CONTRACT.defaultApiBase;
 }
 
+/** Server only: the API address that server rendering and the browser proxy both use. */
+export function resolveServerApiBase(env: Record<string, string | undefined> = process.env): string {
+  const serverOnly = String(env.CODEFLOW_API_BASE || "").trim();
+  return (serverOnly || resolveDashboardApiBase()).replace(/\/+$/, "");
+}
+
 export function resolveDashboardPmCopyVariantEnv(): string {
   return readPublicEnv("NEXT_PUBLIC_PM_COPY_VARIANT");
 }
