@@ -28,7 +28,7 @@ import type {
   WorkflowDetailPayload,
   WorkflowRecord,
 } from "./types";
-import { resolveDashboardApiBase, resolveDashboardOperatorRoleEnv } from "./env";
+import { resolveDashboardOperatorRoleEnv, resolveServerApiBase } from "./env";
 import { BROWSER_API_PROXY_PATH } from "./apiProxyPath";
 
 // Server-side code calls the orchestrator directly with the token from the
@@ -38,7 +38,7 @@ export function resolveApiBaseForRuntime(): string {
   if (typeof window !== "undefined") {
     return `${window.location?.origin ?? ""}${BROWSER_API_PROXY_PATH}`;
   }
-  return resolveDashboardApiBase();
+  return resolveServerApiBase();
 }
 
 const API_BASE = resolveApiBaseForRuntime();

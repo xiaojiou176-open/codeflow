@@ -26,17 +26,19 @@ export default function RunLiveLogs({
   runId,
   runStatus,
   initialEvents,
+  initialLoadFailed = false,
   locale,
 }: {
   runId: string;
   runStatus: string;
   initialEvents: EventRecord[];
+  initialLoadFailed?: boolean;
   locale: UiLocale;
 }) {
   const copy = getRunViewCopy(locale);
   const router = useRouter();
   const [events, setEvents] = useState<EventRecord[]>(initialEvents);
-  const [logsError, setLogsError] = useState(false);
+  const [logsError, setLogsError] = useState(initialLoadFailed);
   const [agents, setAgents] = useState<AgentRow[] | null>(null);
   const [agentError, setAgentError] = useState(false);
   const approvalPending = useRef(hasPendingApproval(initialEvents));
@@ -129,35 +131,39 @@ export default function RunLiveLogs({
       <section className="cf-section" aria-labelledby="run-logs-title">
         <h2 id="run-logs-title" className="cf-section-title">{copy.logsTitle}</h2>
         <p className="cf-helper">{copy.logsIntro}{inProgress ? ` ${copy.logsRefreshing}` : ""}</p>
-        {logsError ? (
+        {logsError && events.length > 0 ? (
           <div className="cf-notification cf-notification--warning" role="status">{copy.logsError}</div>
         ) : null}
-        <div className="cf-table-container">
-          <table className="cf-table cf-table--compact" data-testid="run-logs">
-            <thead>
-              <tr>
-                <th scope="col">{copy.logColumns.time}</th>
-                <th scope="col" className="cf-hide-sm">{copy.logColumns.level}</th>
-                <th scope="col">{copy.logColumns.event}</th>
-                <th scope="col" className="cf-hide-sm">{copy.logColumns.detail}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.length === 0 ? (
-                <tr><td colSpan={4} className="cf-table-empty">{copy.logsEmpty}</td></tr>
-              ) : (
-                events.map((event, index) => (
-                  <tr key={`${event.ts}-${eventName(event)}-${index}`} className={String(event.level) === "ERROR" ? "is-error" : undefined}>
-                    <td className="cf-time cf-mono">{formatTimestamp(event.ts).replace(" UTC", "")}</td>
-                    <td className="cf-hide-sm">{String(event.level || "-")}</td>
-                    <td className="cf-mono cf-event"><Breakable text={eventName(event)} /></td>
-                    <td className="cf-mono cf-detail cf-hide-sm">{eventDetail(event)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {logsError && events.length === 0 ? (
+          <div className="cf-notification cf-notification--error" role="status">{copy.partError(copy.parts.logs)}</div>
+        ) : (
+          <div className="cf-table-container">
+            <table className="cf-table cf-table--compact" data-testid="run-logs">
+              <thead>
+                <tr>
+                  <th scope="col">{copy.logColumns.time}</th>
+                  <th scope="col" className="cf-hide-sm">{copy.logColumns.level}</th>
+                  <th scope="col">{copy.logColumns.event}</th>
+                  <th scope="col" className="cf-hide-sm">{copy.logColumns.detail}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.length === 0 ? (
+                  <tr><td colSpan={4} className="cf-table-empty">{copy.logsEmpty}</td></tr>
+                ) : (
+                  events.map((event, index) => (
+                    <tr key={`${event.ts}-${eventName(event)}-${index}`} className={String(event.level) === "ERROR" ? "is-error" : undefined}>
+                      <td className="cf-time cf-mono">{formatTimestamp(event.ts).replace(" UTC", "")}</td>
+                      <td className="cf-hide-sm">{String(event.level || "-")}</td>
+                      <td className="cf-mono cf-event"><Breakable text={eventName(event)} /></td>
+                      <td className="cf-mono cf-detail cf-hide-sm">{eventDetail(event)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </>
   );

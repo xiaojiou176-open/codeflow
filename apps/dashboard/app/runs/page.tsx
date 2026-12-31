@@ -94,56 +94,58 @@ export default async function RunsPage({ searchParams }: RunsPageProps) {
         })}
       </nav>
 
-      <div className="cf-table-container">
-        <table className="cf-table">
-          <thead>
-            <tr>
-              <th scope="col">{copy.columns.task}</th>
-              <th scope="col">{copy.columns.status}</th>
-              <th scope="col" className="cf-hide-sm">{copy.columns.started}</th>
-              <th scope="col" className="cf-hide-sm">{copy.columns.updated}</th>
-              <th scope="col" className="cf-hide-sm">{copy.columns.note}</th>
-              <th scope="col" className="cf-hide-md">{copy.columns.runId}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.length === 0 ? (
+      {warning ? null : (
+        <div className="cf-table-container">
+          <table className="cf-table">
+            <thead>
               <tr>
-                <td colSpan={6} className="cf-table-empty">
-                  {allRuns.length === 0 ? copy.emptyAll : copy.emptyFiltered}
-                </td>
+                <th scope="col">{copy.columns.task}</th>
+                <th scope="col">{copy.columns.status}</th>
+                <th scope="col" className="cf-hide-sm">{copy.columns.started}</th>
+                <th scope="col" className="cf-hide-sm">{copy.columns.updated}</th>
+                <th scope="col" className="cf-hide-sm">{copy.columns.note}</th>
+                <th scope="col" className="cf-hide-md">{copy.columns.runId}</th>
               </tr>
-            ) : (
-              visible.map((run) => {
-                const href = `/runs/${encodeURIComponent(run.run_id)}`;
-                const failed = statusKind(run.status) === "failed";
-                return (
-                  <tr key={run.run_id}>
-                    <td>
-                      <Link href={href} className="cf-link cf-task"><Breakable text={run.task_id || run.run_id} /></Link>
-                      {/* Narrow screens hide the other columns and show this line. */}
-                      <span className="cf-cell-sub">
-                        {formatTimestamp(run.created_at || run.start_ts)}
-                        {failed && run.failure_reason ? (
-                          <>
-                            <br />
-                            {run.failure_reason}
-                          </>
-                        ) : null}
-                      </span>
-                    </td>
-                    <td><StatusTag status={run.status} copy={copy} /></td>
-                    <td className="cf-time cf-hide-sm">{formatTimestamp(run.created_at || run.start_ts)}</td>
-                    <td className="cf-time cf-hide-sm">{formatTimestamp(run.last_event_ts)}</td>
-                    <td className="cf-hide-sm">{failed ? run.failure_reason || "-" : "-"}</td>
-                    <td className="cf-mono cf-hide-md"><span className="cf-truncate" title={run.run_id}>{run.run_id}</span></td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {visible.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="cf-table-empty">
+                    {allRuns.length === 0 ? copy.emptyAll : copy.emptyFiltered}
+                  </td>
+                </tr>
+              ) : (
+                visible.map((run) => {
+                  const href = `/runs/${encodeURIComponent(run.run_id)}`;
+                  const failed = statusKind(run.status) === "failed";
+                  return (
+                    <tr key={run.run_id}>
+                      <td>
+                        <Link href={href} className="cf-link cf-task"><Breakable text={run.task_id || run.run_id} /></Link>
+                        {/* Narrow screens hide the other columns and show this line. */}
+                        <span className="cf-cell-sub">
+                          {formatTimestamp(run.created_at || run.start_ts)}
+                          {failed && run.failure_reason ? (
+                            <>
+                              <br />
+                              {run.failure_reason}
+                            </>
+                          ) : null}
+                        </span>
+                      </td>
+                      <td><StatusTag status={run.status} copy={copy} /></td>
+                      <td className="cf-time cf-hide-sm">{formatTimestamp(run.created_at || run.start_ts)}</td>
+                      <td className="cf-time cf-hide-sm">{formatTimestamp(run.last_event_ts)}</td>
+                      <td className="cf-hide-sm">{failed ? run.failure_reason || "-" : "-"}</td>
+                      <td className="cf-mono cf-hide-md"><span className="cf-truncate" title={run.run_id}>{run.run_id}</span></td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
       {filtered.length > visible.length ? (
         <p className="cf-helper" role="status">{copy.shown(visible.length, filtered.length)}</p>
       ) : null}

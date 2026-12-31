@@ -18,7 +18,8 @@ import {
   type CheckRow,
 } from "../../../components/run-view/runFacts";
 import { formatTimestamp, getRunViewCopy, statusKind, type StatusKind } from "../../../components/run-view/runViewCopy";
-import { fetchDiff, fetchEvents, fetchReports, fetchRun, fetchRuns, mutationExecutionCapability } from "../../../lib/api";
+import { fetchDiff, fetchEvents, fetchReports, fetchRun, fetchRuns } from "../../../lib/api";
+import { resolveProxyOperatorRole } from "../../../lib/apiProxy";
 import { safeLoad } from "../../../lib/serverPageData";
 import type { EventRecord, ReportRecord } from "../../../lib/types";
 
@@ -82,39 +83,56 @@ export default async function RunDetailPage({ params }: { params: Promise<RunDet
   const checks = checkRows(contract, reportList);
   const compared = reportList.some((item) => item?.name === "run_compare_report.json");
   const diff = String(diffResp?.diff || "");
-  // The API only accepts a replay from a dashboard that has an operator role set.
-  const { data: allRuns } = mutationExecutionCapability().executable
-    ? await safeLoad(fetchRuns, [], "runs")
-    : { data: [] };
+  // The dashboard server only forwards a replay when it has an operator role.
+  const { data: allRuns } = resolveProxyOperatorRole() ? await safeLoad(fetchRuns, [], "runs") : { data: [] };
   const otherRunIds = (Array.isArray(allRuns) ? allRuns : []).map((item) => String(item.run_id)).filter((other) => other !== id);
+  // A part that failed to load says so; it never reads as "there is nothing".
+  const fieldError = (part: keyof typeof copy.parts) => (
+    <span className="cf-error-text">{copy.partError(copy.parts[part])}</span>
+  );
+  const sectionError = (part: keyof typeof copy.parts) => (
+    <div className="cf-notification cf-notification--error" role="status">{copy.partError(copy.parts[part])}</div>
+  );
 
-  const summary: Array<{ label: string; value: ReactNode }> = [
-    { label: copy.fields.status, value: <StatusTag status={status} copy={copy} /> },
-    ...(request ? [{ label: copy.fields.request, value: request }] : []),
-    ...(kind === "failed" && (failureReason || gateDetail)
-      ? [
-          {
-            label: copy.fields.reason,
-            value: (
-              <>
-                {failureReason}
-                {gateDetail ? <code className="cf-mono cf-block">{gateDetail}</code> : null}
-              </>
-            ),
-          },
-        ]
-      : []),
-    { label: copy.fields.branch, value: branch ? <code className="cf-mono">{branch}</code> : copy.branchMissing },
-    { label: copy.fields.started, value: formatTimestamp(manifest.created_at || runRecord.created_at) },
-    { label: copy.fields.finished, value: formatTimestamp(manifest.finished_at) },
-    ...(runner ? [{ label: copy.fields.runner, value: runner }] : []),
-    { label: copy.fields.baseCommit, value: <code className="cf-mono">{asText(repo.baseline_ref).slice(0, 12) || "-"}</code> },
-    { label: copy.fields.allowedPaths, value: allowedPaths.length ? <code className="cf-mono">{allowedPaths.join(", ")}</code> : "-" },
+  type SummaryRow = { label: string; value: ReactNode };
+  // Fields read from the run itself are left out when the run failed to load.
+  const fromRun = (rows: SummaryRow[]) => (runWarning ? [] : rows);
+  const summary: SummaryRow[] = [
+    { label: copy.fields.status, value: runWarning ? fieldError("summary") : <StatusTag status={status} copy={copy} /> },
+    ...fromRun([
+      ...(request ? [{ label: copy.fields.request, value: request }] : []),
+      ...(kind === "failed" && (failureReason || gateDetail)
+        ? [
+            {
+              label: copy.fields.reason,
+              value: (
+                <>
+                  {failureReason}
+                  {gateDetail ? <code className="cf-mono cf-block">{gateDetail}</code> : null}
+                </>
+              ),
+            },
+          ]
+        : []),
+    ]),
+    {
+      label: copy.fields.branch,
+      value: eventsWarning ? fieldError("logs") : branch ? <code className="cf-mono">{branch}</code> : copy.branchMissing,
+    },
+    ...fromRun([
+      { label: copy.fields.started, value: formatTimestamp(manifest.created_at || runRecord.created_at) },
+      { label: copy.fields.finished, value: formatTimestamp(manifest.finished_at) },
+      ...(runner ? [{ label: copy.fields.runner, value: runner }] : []),
+      { label: copy.fields.baseCommit, value: <code className="cf-mono">{asText(repo.baseline_ref).slice(0, 12) || "-"}</code> },
+      { label: copy.fields.allowedPaths, value: allowedPaths.length ? <code className="cf-mono">{allowedPaths.join(", ")}</code> : "-" },
+    ]),
     {
       label: copy.fields.comparison,
       value: (
         <>
-          {compared ? (
+          {reportsWarning ? (
+            fieldError("reports")
+          ) : compared ? (
             <Link href={`/runs/${encodeURIComponent(id)}/compare`} className="cf-link">{copy.viewComparison}</Link>
           ) : (
             <>
@@ -168,50 +186,67 @@ export default async function RunDetailPage({ params }: { params: Promise<RunDet
       <section className="cf-section" aria-labelledby="run-checks-title">
         <h2 id="run-checks-title" className="cf-section-title">{copy.checksTitle}</h2>
         <p className="cf-helper">{copy.checksIntro}</p>
-        <div className="cf-table-container">
-          <table className="cf-table" data-testid="run-checks">
-            <thead>
-              <tr>
-                <th scope="col" className="cf-hide-sm">{copy.checkColumns.name}</th>
-                <th scope="col">{copy.checkColumns.command}</th>
-                <th scope="col" className="cf-hide-sm">{copy.checkColumns.exit}</th>
-                <th scope="col">{copy.checkColumns.result}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {checks.length === 0 ? (
-                <tr><td colSpan={4} className="cf-table-empty">{copy.checksEmpty}</td></tr>
-              ) : (
-                checks.map((check, index) => (
-                  <tr key={`${check.name}-${index}`}>
-                    <td className="cf-hide-sm">{check.name}</td>
-                    <td className="cf-mono cf-detail">{check.command}</td>
-                    <td className="cf-hide-sm">{check.exitCode}</td>
-                    <td><Tag kind={CHECK_KIND[check.result]} label={copy.checkResult[check.result]} /></td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        {runWarning || reportsWarning ? (
+          sectionError("checks")
+        ) : (
+          <div className="cf-table-container">
+            <table className="cf-table" data-testid="run-checks">
+              <thead>
+                <tr>
+                  <th scope="col" className="cf-hide-sm">{copy.checkColumns.name}</th>
+                  <th scope="col">{copy.checkColumns.command}</th>
+                  <th scope="col" className="cf-hide-sm">{copy.checkColumns.exit}</th>
+                  <th scope="col">{copy.checkColumns.result}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checks.length === 0 ? (
+                  <tr><td colSpan={4} className="cf-table-empty">{copy.checksEmpty}</td></tr>
+                ) : (
+                  checks.map((check, index) => (
+                    <tr key={`${check.name}-${index}`}>
+                      <td className="cf-hide-sm">{check.name}</td>
+                      <td className="cf-mono cf-detail">{check.command}</td>
+                      <td className="cf-hide-sm">{check.exitCode}</td>
+                      <td><Tag kind={CHECK_KIND[check.result]} label={copy.checkResult[check.result]} /></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="cf-section" aria-labelledby="run-changes-title">
         <h2 id="run-changes-title" className="cf-section-title">{copy.changesTitle}</h2>
-        {diff.trim() ? (
+        {diffWarning ? (
+          sectionError("changes")
+        ) : diff.trim() ? (
           <pre className="cf-code" data-testid="run-diff">
             {diff.replace(/\n$/, "").split("\n").map((line, index) => (
               <span key={index} className={diffLineClass(line)}>{line}{"\n"}</span>
             ))}
           </pre>
         ) : (
-          <p className="cf-helper">{copy.changesEmpty}</p>
+          <p className="cf-helper">{kind === "running" ? copy.changesPending : copy.changesEmpty}</p>
         )}
       </section>
 
-      <RunLiveLogs runId={id} runStatus={status} initialEvents={eventList} locale={locale} />
+      <RunLiveLogs
+        runId={id}
+        runStatus={status}
+        initialEvents={eventList}
+        initialLoadFailed={Boolean(eventsWarning)}
+        locale={locale}
+      />
 
-      {reportList.length > 0 ? (
+      {reportsWarning ? (
+        <section className="cf-section" aria-labelledby="run-reports-title">
+          <h2 id="run-reports-title" className="cf-section-title">{copy.reportsTitle}</h2>
+          {sectionError("reports")}
+        </section>
+      ) : reportList.length > 0 ? (
         <section className="cf-section" aria-labelledby="run-reports-title">
           <h2 id="run-reports-title" className="cf-section-title">{copy.reportsTitle}</h2>
           <p className="cf-helper">{copy.reportsIntro}</p>

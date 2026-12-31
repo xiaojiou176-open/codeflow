@@ -59,7 +59,7 @@ describe("runs list page", () => {
     render(await RunsPage({}));
 
     expect(screen.getByRole("heading", { level: 1, name: "Runs" })).toBeInTheDocument();
-    expect(screen.getByText("Each run is one execution of a task file. Newest first.")).toBeInTheDocument();
+    expect(screen.getByText("Newest runs first.")).toBeInTheDocument();
     const rows = bodyRows();
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByRole("link", { name: "task-new" })).toHaveAttribute("href", "/runs/run-new");
@@ -97,7 +97,11 @@ describe("runs list page", () => {
 
     render(await RunsPage({}));
 
-    expect(screen.getByText("No runs yet. Start one with: bash scripts/run_orchestrator_cli.sh run <task file>")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "No runs yet. Try the mock example: bash scripts/run_orchestrator_cli.sh run examples/quickstart/mock_contract.json --mock",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows the first 50 runs and says how many there are", async () => {
@@ -110,7 +114,7 @@ describe("runs list page", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Showing 50 of 60 runs.");
   });
 
-  it("says the API could not be reached instead of showing an empty success", async () => {
+  it("says the API could not be reached instead of saying there are no runs", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(fetchRuns).mockRejectedValue(new Error("runs api unavailable"));
 
@@ -119,6 +123,8 @@ describe("runs list page", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Could not load runs from the CodeFlow API. Check that it is running, then reload this page.",
     );
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No runs/)).not.toBeInTheDocument();
     consoleSpy.mockRestore();
   });
 

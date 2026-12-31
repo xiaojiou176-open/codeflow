@@ -13,7 +13,6 @@ vi.mock("../lib/api", () => ({
   fetchReports: vi.fn(),
   fetchRun: vi.fn(),
   fetchRuns: vi.fn(),
-  mutationExecutionCapability: vi.fn(() => ({ executable: false, operatorRole: null })),
   replayRun: vi.fn(),
 }));
 
@@ -35,7 +34,6 @@ import {
   fetchReports,
   fetchRun,
   fetchRuns,
-  mutationExecutionCapability,
   replayRun,
 } from "../lib/api";
 
@@ -81,6 +79,10 @@ function summaryRow(label: string): HTMLElement {
 }
 
 describe("run detail page", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockCookies.mockResolvedValue({ get: () => undefined });
@@ -136,7 +138,7 @@ describe("run detail page", () => {
     expect(within(summaryRow("Status")).getByText("Failed")).toHaveClass("cf-tag--failed");
     expect(summaryRow("Reason")).toHaveTextContent("tests failed after retries");
     expect(summaryRow("Reason")).toHaveTextContent("command not in allowlist: test -f docs/demo/hello.txt");
-    expect(summaryRow("Branch with the changes")).toHaveTextContent("None. Only successful runs keep a branch.");
+    expect(summaryRow("Branch with the changes")).toHaveTextContent("No branch was recorded.");
     const checks = within(screen.getByTestId("run-checks"));
     expect(checks.getByText("test -f docs/demo/hello.txt")).toBeInTheDocument();
     expect(checks.getByText("Not run")).toHaveClass("cf-tag--unknown");
@@ -172,8 +174,8 @@ describe("run detail page", () => {
     expect(fetchRuns).not.toHaveBeenCalled();
   });
 
-  it("compares with another run when an operator role is set, then reloads", async () => {
-    vi.mocked(mutationExecutionCapability).mockReturnValue({ executable: true, operatorRole: "OWNER" });
+  it("compares with another run when the server has an operator role, then reloads", async () => {
+    vi.stubEnv("CODEFLOW_DASHBOARD_OPERATOR_ROLE", "OWNER");
     vi.mocked(fetchRuns).mockResolvedValue([{ run_id: "run-1" }, { run_id: "run-0" }] as never[]);
     vi.mocked(replayRun).mockResolvedValue({} as never);
     await renderPage();
@@ -184,7 +186,14 @@ describe("run detail page", () => {
 
     expect(replayRun).toHaveBeenCalledWith("run-1", "run-0");
     expect(mockRefresh).toHaveBeenCalled();
-    vi.mocked(mutationExecutionCapability).mockReturnValue({ executable: false, operatorRole: null });
+  });
+
+  it("does not offer Compare when only the browser-side role is set, because the server would refuse it", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CODEFLOW_OPERATOR_ROLE", "OWNER");
+
+    await renderPage();
+
+    expect(screen.queryByRole("button", { name: "Compare" })).not.toBeInTheDocument();
   });
 
   it("points to Approvals while a running run waits for approval", async () => {
@@ -204,16 +213,75 @@ describe("run detail page", () => {
     expect(screen.queryByRole("link", { name: "Go to Approvals" })).not.toBeInTheDocument();
   });
 
-  it("names the part that could not be loaded", async () => {
+  // Each failed request must not be shown as the "nothing there" answer.
+  it.each([
+    ["logs", fetchEvents, "Could not load the logs.", ["No branch was recorded.", "No log entries yet."]],
+    ["changes", fetchDiff, "Could not load the changes.", ["The saved patch is empty.", "No patch saved yet."]],
+  ])("says the %s could not be loaded instead of reporting nothing", async (part, loader, message, falseClaims) => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(fetchEvents).mockRejectedValue(new Error("events backend down"));
+    vi.mocked(loader as typeof fetchEvents).mockRejectedValue(new Error("backend down"));
 
     await renderPage();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Some parts of this run could not be loaded (logs). Reload the page to try again.",
-    );
+    expect(screen.getByText(`Some parts of this run could not be loaded (${part}). Reload the page to try again.`)).toBeInTheDocument();
+    expect(screen.getAllByText(message).length).toBeGreaterThan(0);
+    for (const claim of falseClaims) {
+      expect(screen.queryByText(claim, { exact: false })).not.toBeInTheDocument();
+    }
     consoleSpy.mockRestore();
+  });
+
+  it("does not call checks unrun or the run uncompared when the reports failed to load", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetchReports).mockRejectedValue(new Error("reports backend down"));
+
+    await renderPage();
+
+    expect(screen.getByText("Could not load the checks.")).toBeInTheDocument();
+    expect(summaryRow("Comparison")).toHaveTextContent("Could not load the reports.");
+    expect(screen.queryByTestId("run-checks")).not.toBeInTheDocument();
+    for (const claim of ["No comparison report was found.", "No checks were recorded.", "Not run"]) {
+      expect(screen.queryByText(claim, { exact: false })).not.toBeInTheDocument();
+    }
+    consoleSpy.mockRestore();
+  });
+
+  it("shows no run facts when the run itself failed to load", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetchRun).mockRejectedValue(new Error("run backend down"));
+
+    await renderPage();
+
+    expect(summaryRow("Status")).toHaveTextContent("Could not load the summary.");
+    expect(within(screen.getByTestId("run-summary")).queryByText("Base commit")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
+    expect(screen.getByText("Could not load the checks.")).toBeInTheDocument();
+    consoleSpy.mockRestore();
+  });
+
+  it("says what is really empty when every request succeeds", async () => {
+    vi.mocked(fetchEvents).mockResolvedValue([]);
+    vi.mocked(fetchDiff).mockResolvedValue({ diff: "" } as never);
+    vi.mocked(fetchReports).mockResolvedValue([]);
+
+    await renderPage();
+
+    expect(summaryRow("Branch with the changes")).toHaveTextContent("No branch was recorded.");
+    expect(summaryRow("Comparison")).toHaveTextContent("No comparison report was found.");
+    expect(screen.getByText("The saved patch is empty.")).toBeInTheDocument();
+    expect(screen.getByText("No log entries yet.")).toBeInTheDocument();
+    expect(within(screen.getByTestId("run-checks")).getByText("Not run")).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument();
+  });
+
+  it("does not call the patch empty while the run is still in progress", async () => {
+    vi.mocked(fetchRun).mockResolvedValue(runPayload({ status: "RUNNING" }) as never);
+    vi.mocked(fetchDiff).mockResolvedValue({ diff: "" } as never);
+
+    await renderPage();
+
+    expect(screen.getByText("No patch saved yet.")).toBeInTheDocument();
+    expect(screen.queryByText("The saved patch is empty.")).not.toBeInTheDocument();
   });
 
   it("uses Chinese copy with the zh-CN locale cookie", async () => {

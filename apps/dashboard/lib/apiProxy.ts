@@ -1,23 +1,17 @@
-import { resolveDashboardApiBase } from "./env";
+import { resolveServerApiBase } from "./env";
 
 /**
  * Server-only. Forwards browser requests made to BROWSER_API_PROXY_PATH
  * (see apiProxyPath.ts) to the orchestrator API and adds the bearer token from
  * the server environment, so the token never reaches the browser bundle.
+ *
+ * The API trusts whoever holds the token and takes the operator role from the
+ * x-codeflow-role header. So the proxy sets that header itself, from
+ * CODEFLOW_DASHBOARD_OPERATOR_ROLE, and never from the browser. Without that
+ * setting it forwards only the reads that show run records.
  */
 
-const DROPPED_REQUEST_HEADERS = new Set([
-  "authorization",
-  "connection",
-  "content-length",
-  "cookie",
-  "host",
-  "keep-alive",
-  "origin",
-  "referer",
-  "transfer-encoding",
-  "upgrade",
-]);
+const FORWARDED_REQUEST_HEADERS = ["accept", "accept-language", "content-type", "last-event-id", "user-agent"];
 
 const DROPPED_RESPONSE_HEADERS = new Set([
   "connection",
@@ -28,17 +22,26 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   "transfer-encoding",
 ]);
 
-const ALLOWED_METHODS = new Set(["GET", "HEAD", "POST"]);
+const READ_METHODS = new Set(["GET", "HEAD"]);
+const ALLOWED_METHODS = new Set([...READ_METHODS, "POST"]);
+
+/** What the run list, run detail and compare pages read from the browser. */
+const RUN_RECORD_PATHS = [
+  /^api\/runs$/,
+  /^api\/runs\/[^/]+$/,
+  /^api\/runs\/[^/]+\/(events|diff|reports)$/,
+  /^api\/agents\/status$/,
+];
 
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-export function resolveProxyTargetBase(env: Record<string, string | undefined> = process.env): string {
-  const serverOnly = String(env.CODEFLOW_API_BASE || "").trim();
-  return (serverOnly || resolveDashboardApiBase()).replace(/\/+$/, "");
-}
-
 export function resolveProxyToken(env: Record<string, string | undefined> = process.env): string {
   return String(env.CODEFLOW_API_TOKEN || env.CODEFLOW_E2E_API_TOKEN || "").trim();
+}
+
+/** The role this dashboard may act as, or "" for a read-only dashboard. */
+export function resolveProxyOperatorRole(env: Record<string, string | undefined> = process.env): string {
+  return String(env.CODEFLOW_DASHBOARD_OPERATOR_ROLE || "").trim().toUpperCase();
 }
 
 /**
@@ -70,13 +73,18 @@ function fromThisDashboard(request: Request, host: string, method: string): bool
   const origin = request.headers.get("origin");
   if (!origin) {
     // Browsers send Origin with every POST, including same-origin ones.
-    return method === "GET" || method === "HEAD";
+    return READ_METHODS.has(method);
   }
   try {
     return new URL(origin).host === host;
   } catch {
     return false;
   }
+}
+
+/** One path segment as the API will see it: no empty, dot or slash-carrying parts. */
+function isPlainSegment(part: string): boolean {
+  return part !== "" && part !== "." && part !== ".." && !/[/\\]/.test(part);
 }
 
 function jsonError(status: number, message: string): Response {
@@ -95,7 +103,7 @@ export async function proxyToOrchestrator(
   if (!ALLOWED_METHODS.has(method)) {
     return jsonError(405, "method not allowed");
   }
-  if (pathSegments.length === 0 || pathSegments[0] !== "api" || pathSegments.some((part) => part === ".." || part === "")) {
+  if (pathSegments[0] !== "api" || !pathSegments.every(isPlainSegment)) {
     return jsonError(404, "not found");
   }
   const env = options.env ?? process.env;
@@ -103,19 +111,28 @@ export async function proxyToOrchestrator(
   if (!host || !fromThisDashboard(request, host, method)) {
     return jsonError(403, "request refused: not from this dashboard");
   }
+  const role = resolveProxyOperatorRole(env);
+  const path = pathSegments.join("/");
+  if (!role && !(READ_METHODS.has(method) && RUN_RECORD_PATHS.some((pattern) => pattern.test(path)))) {
+    return jsonError(403, "this dashboard is read-only: set CODEFLOW_DASHBOARD_OPERATOR_ROLE on the dashboard server");
+  }
 
   const incoming = new URL(request.url);
-  const target = `${resolveProxyTargetBase(env)}/${pathSegments.map(encodeURIComponent).join("/")}${incoming.search}`;
+  const target = `${resolveServerApiBase(env)}/${pathSegments.map(encodeURIComponent).join("/")}${incoming.search}`;
 
   const headers = new Headers();
-  request.headers.forEach((value, key) => {
-    if (!DROPPED_REQUEST_HEADERS.has(key.toLowerCase())) {
-      headers.set(key, value);
+  for (const name of FORWARDED_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) {
+      headers.set(name, value);
     }
-  });
+  }
   const token = resolveProxyToken(env);
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
+  }
+  if (role && !READ_METHODS.has(method)) {
+    headers.set("x-codeflow-role", role);
   }
 
   const init: RequestInit & { duplex?: "half" } = {

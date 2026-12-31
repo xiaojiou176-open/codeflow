@@ -291,6 +291,10 @@ body:has(.cf-page)::before {
   margin: 0 0 16px;
 }
 
+.cf-error-text {
+  color: var(--cf-red-60);
+}
+
 .cf-breadcrumb {
   display: flex;
   gap: 8px;
