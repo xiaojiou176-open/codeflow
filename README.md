@@ -6,9 +6,9 @@ A task file tells Codex what to do and lists the paths it may change and the tes
 
 CodeFlow is for individual developers and small teams already using coding agents.
 
-## Try it without an API key
+## Quickstart
 
-The mock runner calls no model. It writes one small placeholder file, so you can see the whole flow.
+Try it without an API key. The mock runner calls no model. It writes one small placeholder file, so you can see the whole flow.
 
 You need git, [uv](https://docs.astral.sh/uv/) and Python 3.11, 3.12 or 3.13. Bootstrap picks one of those even if your default `python3` is newer, and tells you what to install if there is none. Tested on macOS.
 
@@ -123,10 +123,14 @@ The words used here are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
 The local version is free under the MIT License. A paid team version with shared history, access controls and hosted runs is planned.
 
+## Public Collaboration Files
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md)
+
 ## More
 
-[Orchestrator](apps/orchestrator/README.md) · [Docs](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Support](SUPPORT.md)
+[Orchestrator](apps/orchestrator/README.md) · [Docs](docs/README.md)
 
-Terry Yu · Founder · Seattle · <https://terryyu.cv/> · founder@terryyu.cv
+Terry Yu · Founder · Seattle · <https://terryyu.cv/>
 
 [MIT License](LICENSE)
