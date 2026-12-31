@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { proxyToOrchestrator } from "../lib/apiProxy";
 
@@ -93,5 +93,38 @@ describe("dashboard API proxy", () => {
     const response = await proxyToOrchestrator(browserRequest("api/runs"), ["api", "runs"], { env: ENV, fetchImpl });
 
     expect(response.status).toBe(502);
+  });
+});
+
+describe("dashboard API base", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("sends browser calls to the same-origin proxy", async () => {
+    vi.resetModules();
+    const { resolveApiBaseForRuntime } = await import("../lib/api");
+
+    expect(resolveApiBaseForRuntime()).toBe(`${window.location.origin}/codeflow-api`);
+  });
+
+  it("calls the API directly from server code", async () => {
+    vi.stubGlobal("window", undefined);
+    vi.resetModules();
+    const { resolveApiBaseForRuntime } = await import("../lib/api");
+
+    expect(resolveApiBaseForRuntime()).toBe("http://127.0.0.1:10000");
+  });
+
+  it("sends web vitals through the proxy", async () => {
+    const sendBeacon = vi.fn((_url: string, _body?: BodyInit | null) => true);
+    vi.stubGlobal("navigator", { sendBeacon, userAgent: "test" });
+    const { reportWebVitals } = await import("../app/reportWebVitals");
+
+    reportWebVitals({ id: "v1", name: "LCP", value: 1, startTime: 0, label: "web-vital" });
+
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(sendBeacon.mock.calls[0][0]).toBe(`${window.location.origin}/codeflow-api/api/rum/web-vitals`);
   });
 });

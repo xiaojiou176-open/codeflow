@@ -3,9 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "test": "DASHBOARD_VITEST_POOL=${DASHBOARD_VITEST_POOL:-forks} vitest run --config vitest.config.mts --coverage",
     "test:target": "DASHBOARD_VITEST_POOL=${DASHBOARD_VITEST_POOL:-forks} vitest run --config vitest.config.mts",
     "test:ct-regression": "DASHBOARD_VITEST_POOL=${DASHBOARD_VITEST_POOL:-forks} vitest run --config vitest.config.mts --coverage --coverage.thresholds.lines=0 --coverage.thresholds.statements=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 tests/command_tower_ui.test.tsx tests/command_tower_async_home.suite.tsx tests/command_tower_async_session.suite.tsx",

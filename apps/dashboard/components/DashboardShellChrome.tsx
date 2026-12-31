@@ -62,12 +62,10 @@ export default function DashboardShellChrome({
             className="cf-header-action"
             aria-label={uiCopy.dashboard.localeToggleAriaLabel}
             onClick={() => {
-              setLocale((previous) => {
-                const next = toggleUiLocale(previous);
-                persistPreferredUiLocale(next);
-                router.refresh();
-                return next;
-              });
+              const next = toggleUiLocale(locale);
+              setLocale(next);
+              persistPreferredUiLocale(next);
+              router.refresh();
             }}
           >
             {uiCopy.dashboard.localeToggleButtonLabel}

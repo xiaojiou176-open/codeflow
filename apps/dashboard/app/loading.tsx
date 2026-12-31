@@ -8,13 +8,13 @@ export default async function Loading() {
   const copy =
     locale === "zh-CN"
       ? {
-          title: "正在加载控制台数据",
-          subtitle: "请稍候，系统正在聚合运行、会话和治理信号。",
+          title: "正在加载",
+          subtitle: "正在读取最新数据。",
           ariaLabel: "加载状态",
         }
       : {
-          title: "Loading dashboard data",
-          subtitle: "Please wait while the control plane aggregates runs, sessions, and governance signals.",
+          title: "Loading",
+          subtitle: "Getting the latest data.",
           ariaLabel: "Loading state",
         };
   return (

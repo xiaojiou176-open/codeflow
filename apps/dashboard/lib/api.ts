@@ -36,7 +36,7 @@ import { BROWSER_API_PROXY_PATH } from "./apiProxyPath";
 // (app/codeflow-api), which adds the token on the server.
 export function resolveApiBaseForRuntime(): string {
   if (typeof window !== "undefined") {
-    return `${window.location.origin}${BROWSER_API_PROXY_PATH}`;
+    return `${window.location?.origin ?? ""}${BROWSER_API_PROXY_PATH}`;
   }
   return resolveDashboardApiBase();
 }
@@ -94,7 +94,11 @@ function resolveRequestPath(input: RequestInfo | URL): string {
 
   try {
     const resolved = new URL(candidate, API_BASE);
-    return `${resolved.pathname}${resolved.search}`;
+    // Errors name the API route, without the browser's proxy prefix.
+    const pathname = resolved.pathname.startsWith(`${BROWSER_API_PROXY_PATH}/`)
+      ? resolved.pathname.slice(BROWSER_API_PROXY_PATH.length)
+      : resolved.pathname;
+    return `${pathname}${resolved.search}`;
   } catch {
     return candidate;
   }

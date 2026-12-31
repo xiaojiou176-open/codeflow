@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchAgentStatus, fetchEvents } from "../../lib/api";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { fetchAgentStatus, fetchEvents, fetchRun } from "../../lib/api";
 import type { EventRecord } from "../../lib/types";
+import Breakable from "./Breakable";
+import { eventName, hasPendingApproval } from "./runFacts";
 import { formatTimestamp, getRunViewCopy, statusKind } from "./runViewCopy";
 import type { UiLocale } from "@codeflow/frontend-shared/uiCopy";
 
-const REFRESH_MS = 3000;
+export const REFRESH_MS = 3000;
 const DETAIL_MAX = 160;
 
 type AgentRow = { agent_id?: string; role?: string; stage?: string; current_files?: string[] };
-
-function eventName(event: EventRecord): string {
-  return String(event.event || event.event_type || "-");
-}
 
 function eventDetail(event: EventRecord): string {
   const source = (event.meta ?? event.context ?? event.payload) as unknown;
@@ -35,10 +34,12 @@ export default function RunLiveLogs({
   locale: UiLocale;
 }) {
   const copy = getRunViewCopy(locale);
+  const router = useRouter();
   const [events, setEvents] = useState<EventRecord[]>(initialEvents);
   const [logsError, setLogsError] = useState(false);
   const [agents, setAgents] = useState<AgentRow[] | null>(null);
   const [agentError, setAgentError] = useState(false);
+  const approvalPending = useRef(hasPendingApproval(initialEvents));
   const inProgress = statusKind(runStatus) === "running";
 
   useEffect(() => {
@@ -60,10 +61,27 @@ export default function RunLiveLogs({
         if (!cancelled && Array.isArray(next)) {
           setEvents(next);
           setLogsError(false);
+          if (hasPendingApproval(next) !== approvalPending.current) {
+            approvalPending.current = !approvalPending.current;
+            router.refresh();
+          }
         }
       } catch {
         if (!cancelled) setLogsError(true);
       }
+    }
+    // The summary, checks and changes are rendered on the server, so ask for
+    // them again once the run is no longer in progress.
+    async function refreshInProgressRun() {
+      let finished = false;
+      try {
+        const run = await fetchRun(runId);
+        finished = statusKind(run?.status) !== "running";
+      } catch {
+        // The logs request below reports connection problems.
+      }
+      await Promise.all([loadEvents(), loadAgents()]);
+      if (finished && !cancelled) router.refresh();
     }
     void loadAgents();
     if (!inProgress) {
@@ -71,15 +89,12 @@ export default function RunLiveLogs({
         cancelled = true;
       };
     }
-    const timer = window.setInterval(() => {
-      void loadEvents();
-      void loadAgents();
-    }, REFRESH_MS);
+    const timer = window.setInterval(() => void refreshInProgressRun(), REFRESH_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [runId, inProgress]);
+  }, [runId, inProgress, router]);
 
   return (
     <>
@@ -88,7 +103,7 @@ export default function RunLiveLogs({
         {agentError ? (
           <div className="cf-notification cf-notification--error" role="status">{copy.agentError}</div>
         ) : agents === null ? (
-          <p className="cf-helper">…</p>
+          <p className="cf-helper">{copy.loading}</p>
         ) : agents.length === 0 ? (
           <p className="cf-helper">{copy.agentNone}</p>
         ) : (
@@ -118,7 +133,7 @@ export default function RunLiveLogs({
           <div className="cf-notification cf-notification--warning" role="status">{copy.logsError}</div>
         ) : null}
         <div className="cf-table-container">
-          <table className="cf-table cf-table--compact">
+          <table className="cf-table cf-table--compact" data-testid="run-logs">
             <thead>
               <tr>
                 <th scope="col">{copy.logColumns.time}</th>
@@ -133,9 +148,9 @@ export default function RunLiveLogs({
               ) : (
                 events.map((event, index) => (
                   <tr key={`${event.ts}-${eventName(event)}-${index}`} className={String(event.level) === "ERROR" ? "is-error" : undefined}>
-                    <td className="cf-nowrap cf-mono">{formatTimestamp(event.ts).replace(" UTC", "")}</td>
+                    <td className="cf-time cf-mono">{formatTimestamp(event.ts).replace(" UTC", "")}</td>
                     <td className="cf-hide-sm">{String(event.level || "-")}</td>
-                    <td className="cf-mono">{eventName(event)}</td>
+                    <td className="cf-mono cf-event"><Breakable text={eventName(event)} /></td>
                     <td className="cf-mono cf-detail cf-hide-sm">{eventDetail(event)}</td>
                   </tr>
                 ))

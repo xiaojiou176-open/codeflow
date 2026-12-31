@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { normalizeUiLocale, UI_LOCALE_STORAGE_KEY } from "@codeflow/frontend-shared/uiLocale";
 
+import Breakable from "../../components/run-view/Breakable";
 import StatusTag from "../../components/run-view/StatusTag";
 import { formatTimestamp, getRunViewCopy, statusKind, type StatusKind } from "../../components/run-view/runViewCopy";
 import { fetchRuns } from "../../lib/api";
@@ -99,7 +100,7 @@ export default async function RunsPage({ searchParams }: RunsPageProps) {
             <tr>
               <th scope="col">{copy.columns.task}</th>
               <th scope="col">{copy.columns.status}</th>
-              <th scope="col">{copy.columns.started}</th>
+              <th scope="col" className="cf-hide-sm">{copy.columns.started}</th>
               <th scope="col" className="cf-hide-sm">{copy.columns.updated}</th>
               <th scope="col" className="cf-hide-sm">{copy.columns.note}</th>
               <th scope="col" className="cf-hide-md">{copy.columns.runId}</th>
@@ -119,13 +120,23 @@ export default async function RunsPage({ searchParams }: RunsPageProps) {
                 return (
                   <tr key={run.run_id}>
                     <td>
-                      <Link href={href} className="cf-link">{run.task_id || run.run_id}</Link>
+                      <Link href={href} className="cf-link cf-task"><Breakable text={run.task_id || run.run_id} /></Link>
+                      {/* Narrow screens hide the other columns and show this line. */}
+                      <span className="cf-cell-sub">
+                        {formatTimestamp(run.created_at || run.start_ts)}
+                        {failed && run.failure_reason ? (
+                          <>
+                            <br />
+                            {run.failure_reason}
+                          </>
+                        ) : null}
+                      </span>
                     </td>
                     <td><StatusTag status={run.status} copy={copy} /></td>
-                    <td className="cf-nowrap">{formatTimestamp(run.created_at || run.start_ts)}</td>
-                    <td className="cf-nowrap cf-hide-sm">{formatTimestamp(run.last_event_ts)}</td>
+                    <td className="cf-time cf-hide-sm">{formatTimestamp(run.created_at || run.start_ts)}</td>
+                    <td className="cf-time cf-hide-sm">{formatTimestamp(run.last_event_ts)}</td>
                     <td className="cf-hide-sm">{failed ? run.failure_reason || "-" : "-"}</td>
-                    <td className="cf-mono cf-hide-md">{run.run_id}</td>
+                    <td className="cf-mono cf-hide-md"><span className="cf-truncate" title={run.run_id}>{run.run_id}</span></td>
                   </tr>
                 );
               })

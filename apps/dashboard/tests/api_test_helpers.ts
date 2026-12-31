@@ -1,4 +1,8 @@
-export const API_BASE = "http://127.0.0.1:10000";
+import { BROWSER_API_PROXY_PATH } from "../lib/apiProxyPath";
+
+// These suites run in jsdom, so lib/api behaves as in the browser: it calls the
+// same-origin proxy, which adds the API token on the server.
+export const API_BASE = `${window.location.origin}${BROWSER_API_PROXY_PATH}`;
 
 type MockResponse = {
   ok: boolean;
