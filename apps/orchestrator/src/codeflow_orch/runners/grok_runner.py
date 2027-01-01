@@ -18,7 +18,9 @@ def _tool_permissions(contract: dict[str, Any]) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
-def _success_result(contract: dict[str, Any], stdout: str, stderr: str) -> dict[str, Any]:
+def _success_result(
+    contract: dict[str, Any], stdout: str, stderr: str
+) -> dict[str, Any]:
     return {
         "task_id": contract.get("task_id", ""),
         "status": "SUCCESS",
@@ -29,7 +31,11 @@ def _success_result(contract: dict[str, Any], stdout: str, stderr: str) -> dict[
 
 
 def grok_exec_enabled() -> bool:
-    return os.getenv("CODEFLOW_ALLOW_GROK_EXEC", "").strip().lower() in {"1", "true", "yes"}
+    return os.getenv("CODEFLOW_ALLOW_GROK_EXEC", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
 
 class GrokRunner:
@@ -60,19 +66,25 @@ class GrokRunner:
             )
 
         if not grok_exec_enabled():
-            return runner_common.failure_result(contract, "set CODEFLOW_ALLOW_GROK_EXEC=1 to run Grok")
+            return runner_common.failure_result(
+                contract, "set CODEFLOW_ALLOW_GROK_EXEC=1 to run Grok"
+            )
         permissions = _tool_permissions(contract)
         if permissions.get("shell") == "deny":
             return runner_common.failure_result(contract, "shell tool denied")
         if not runner_common.mcp_tool_allowed(contract, "grok"):
             return runner_common.failure_result(contract, "grok mcp tool not allowed")
-        _, error = runner_common.validate_contract_schema(contract, schema_path, self._store, run_id)
+        _, error = runner_common.validate_contract_schema(
+            contract, schema_path, self._store, run_id
+        )
         if error:
             return error
 
         binary = shutil.which(_BINARY_NAME)
         if not binary:
-            return runner_common.failure_result(contract, "grok binary not found on PATH")
+            return runner_common.failure_result(
+                contract, "grok binary not found on PATH"
+            )
         run_dir = self._store.run_dir(run_id).resolve()
         run_dir.mkdir(parents=True, exist_ok=True)
         prompt_path = run_dir / "grok_prompt.txt"
@@ -82,9 +94,22 @@ class GrokRunner:
         if permissions.get("filesystem") == "workspace-write":
             tools.extend(["Write", "Edit"])
         cmd = [
-            str(Path(binary).absolute()), "--cwd", str(worktree_path.resolve()), "--prompt-file", str(prompt_path),
-            "--permission-mode", "dontAsk", "--no-subagents", "--disable-web-search", "--no-memory",
-            "--deny", "Bash", "--deny", "MCPTool", "--tools", ",".join(tools),
+            str(Path(binary).absolute()),
+            "--cwd",
+            str(worktree_path.resolve()),
+            "--prompt-file",
+            str(prompt_path),
+            "--permission-mode",
+            "acceptEdits" if "Write" in tools else "dontAsk",
+            "--no-subagents",
+            "--disable-web-search",
+            "--no-memory",
+            "--deny",
+            "Bash",
+            "--deny",
+            "MCPTool",
+            "--tools",
+            ",".join(tools),
         ]
         timeout = min(_EXEC_TIMEOUT_SEC, contract["timeout_retry"]["timeout_sec"])
         try:
@@ -106,7 +131,9 @@ class GrokRunner:
                 {"stdout": stdout, "stderr": stderr},
             )
         except OSError as exc:
-            return runner_common.failure_result(contract, "grok exec failed", {"error": str(exc)})
+            return runner_common.failure_result(
+                contract, "grok exec failed", {"error": str(exc)}
+            )
 
         stdout = completed.stdout or ""
         stderr = completed.stderr or ""
@@ -116,6 +143,10 @@ class GrokRunner:
                 f"grok exec failed with {completed.returncode}",
                 {"stdout": stdout, "stderr": stderr},
             )
+        if any(line.startswith("permission required:") for line in stderr.splitlines()):
+            return runner_common.failure_result(contract, "grok tool permission required", {"stderr": stderr})
         if not stdout.strip():
-            return runner_common.failure_result(contract, "empty grok response", {"stderr": stderr})
+            return runner_common.failure_result(
+                contract, "empty grok response", {"stderr": stderr}
+            )
         return _success_result(contract, stdout, stderr)

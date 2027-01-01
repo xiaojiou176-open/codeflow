@@ -3,9 +3,18 @@ from pathlib import Path
 
 import pytest
 
+from codeflow_orch.gates.tool_gate import validate_command
 from codeflow_orch.runners.execution_adapter import GrokExecutionAdapter
 from codeflow_orch.scheduler.scheduler_bridge_runtime import select_runner
 from codeflow_orch.store.run_store import RunStore
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SCHEMA = ROOT / "schemas/task_contract.v1.json"
+
+
+def grok_task() -> dict:
+    return json.loads((ROOT / "examples/quickstart/grok_task.json").read_text())
 
 
 def test_grok_contract_invokes_cli_and_unknown_runner_is_rejected(
@@ -17,7 +26,7 @@ def test_grok_contract_invokes_cli_and_unknown_runner_is_rejected(
     script = bin_dir / "grok"
     script.write_text(
         "#!/bin/sh\n"
-        "printf '%s\\n' \"$@\" > \"$GROK_ARGV_LOG\"\n"
+        'printf \'%s\\n\' "$@" > "$GROK_ARGV_LOG"\n'
         "printf 'grok-saw-the-task\\n'\n",
         encoding="utf-8",
     )
@@ -31,19 +40,14 @@ def test_grok_contract_invokes_cli_and_unknown_runner_is_rejected(
 
     worktree = tmp_path / "worktree"
     worktree.mkdir()
-    schema_path = tmp_path / "schema.json"
-    instruction = "fix the widget"
-    contract = {
-        "task_id": "task_grok",
-        "run_id": run_id,
-        "inputs": {"spec": instruction},
-        "runtime_options": {"runner": "grok"},
-    }
+    monkeypatch.setenv("CODEFLOW_ALLOW_GROK_EXEC", "1")
+    contract = grok_task()
+    instruction = contract["inputs"]["spec"]
 
     runner = select_runner(contract, store)
     assert isinstance(runner, GrokExecutionAdapter)
 
-    result = runner.run_contract(contract, worktree, schema_path, mock_mode=False)
+    result = runner.run_contract(contract, worktree, SCHEMA, mock_mode=False)
 
     argv = argv_log.read_text(encoding="utf-8").splitlines()
     assert argv[:2] == ["--cwd", str(worktree)]
@@ -58,7 +62,9 @@ def test_grok_contract_invokes_cli_and_unknown_runner_is_rejected(
         select_runner({"runtime_options": {"runner": "not-a-runner"}}, store)
 
 
-def test_grok_mock_mode_skips_the_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_grok_mock_mode_skips_the_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     empty_bin = tmp_path / "empty-bin"
     empty_bin.mkdir()
     monkeypatch.setenv("PATH", str(empty_bin))
@@ -80,3 +86,49 @@ def test_grok_mock_mode_skips_the_cli(tmp_path: Path, monkeypatch: pytest.Monkey
 
     assert result["status"] == "SUCCESS"
     assert not (store.run_dir(run_id) / "grok_prompt.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "denial", ["disabled", "shell", "mcp_tools", "missing", "failed", "empty"]
+)
+def test_grok_reports_failed_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, denial: str
+) -> None:
+    store = RunStore(runs_root=tmp_path / "runs")
+    monkeypatch.setenv("CODEFLOW_RUN_ID", store.create_run("task_grok"))
+    monkeypatch.setenv("CODEFLOW_ALLOW_GROK_EXEC", "0" if denial == "disabled" else "1")
+    monkeypatch.setenv("CODEFLOW_ALLOW_CODEX_EXEC", "1")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    contract = grok_task()
+    if denial == "shell":
+        contract["tool_permissions"]["shell"] = "deny"
+    if denial == "mcp_tools":
+        contract["tool_permissions"]["mcp_tools"] = ["codex"]
+    marker = tmp_path / "launched"
+    if denial != "missing":
+        script = tmp_path / "grok"
+        rc = 7 if denial == "failed" else 0
+        script.write_text(f"#!/bin/sh\n: > launched\nexit {rc}\n")
+        script.chmod(0o755)
+    result = select_runner(contract, store).run_contract(contract, tmp_path, SCHEMA)
+    assert result["status"] == "FAILED"
+    assert marker.exists() == (denial in {"failed", "empty"})
+    assert {
+        "disabled": "CODEFLOW_ALLOW_GROK_EXEC",
+        "shell": "denied",
+        "mcp_tools": "not allowed",
+        "missing": "not found",
+        "failed": "7",
+        "empty": "empty",
+    }[denial] in result["summary"]
+
+
+def test_grok_runner_permission_does_not_authorize_a_test_command() -> None:
+    cmd = "grok --cwd ."
+    assert not validate_command(cmd, [], repo_root=ROOT, policy_pack="low")["ok"]
+    assert validate_command(
+        cmd, [], repo_root=ROOT, policy_pack="low", runner_launch=True
+    )["ok"]
+    assert not validate_command(
+        cmd, ["grok"], repo_root=ROOT, policy_pack="low", runner_launch=True
+    )["ok"]
