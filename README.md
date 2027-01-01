@@ -1,6 +1,6 @@
 # CodeFlow
 
-CodeFlow runs Codex or Grok in a separate Git worktree.
+CodeFlow runs Codex in a separate Git worktree. You can also [run a task with Grok Build](#run-it-with-grok) in its own worktree.
 
 A task file tells the agent what to do and lists the paths it may change and the tests to run. After a successful run, review the branch, patch, test output and logs.
 
