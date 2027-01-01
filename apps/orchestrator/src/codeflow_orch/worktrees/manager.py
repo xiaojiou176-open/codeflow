@@ -60,7 +60,11 @@ def _process_lock_for(path: Path) -> threading.RLock:
 
 @contextmanager
 def _worktree_file_lock(repo_root: Path):
-    lock_path = repo_root / ".git" / "codeflow-worktrees.lock"
+    git_dir = repo_root / ".git"
+    if git_dir.is_file():
+        # Linked worktrees share branch mutations and the same lock.
+        git_dir = repo_root / _git_line(["git", "rev-parse", "--git-common-dir"], repo_root)
+    lock_path = git_dir / "codeflow-worktrees.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     process_lock = _process_lock_for(lock_path)
     with process_lock:
