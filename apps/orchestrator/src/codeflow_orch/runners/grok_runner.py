@@ -70,6 +70,7 @@ class GrokRunner:
             completed = subprocess.run(
                 cmd,
                 cwd=worktree_path,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=_EXEC_TIMEOUT_SEC,

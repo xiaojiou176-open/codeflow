@@ -56,3 +56,27 @@ def test_grok_contract_invokes_cli_and_unknown_runner_is_rejected(
 
     with pytest.raises(ValueError, match="unsupported runtime_options.runner"):
         select_runner({"runtime_options": {"runner": "not-a-runner"}}, store)
+
+
+def test_grok_mock_mode_skips_the_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    empty_bin = tmp_path / "empty-bin"
+    empty_bin.mkdir()
+    monkeypatch.setenv("PATH", str(empty_bin))
+
+    store = RunStore(runs_root=tmp_path / "runs")
+    run_id = store.create_run("task_grok_mock")
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    contract = {
+        "task_id": "task_grok_mock",
+        "run_id": run_id,
+        "inputs": {"spec": "fix the widget"},
+        "runtime_options": {"runner": "grok"},
+    }
+
+    result = select_runner(contract, store).run_contract(
+        contract, worktree, tmp_path / "schema.json", mock_mode=True
+    )
+
+    assert result["status"] == "SUCCESS"
+    assert not (store.run_dir(run_id) / "grok_prompt.txt").exists()
