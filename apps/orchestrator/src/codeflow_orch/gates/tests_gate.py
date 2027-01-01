@@ -85,7 +85,11 @@ def _build_subprocess_env(worktree_root: Path) -> dict[str, str]:
         env["PATH"] = str(venv_bin) if not existing_path else f"{venv_bin}{os.pathsep}{existing_path}"
         env["VIRTUAL_ENV"] = str(venv_root)
     existing_pythonpath = env.get("PYTHONPATH", "")
-    repo_src = str(repo_root / "apps" / "orchestrator" / "src")
+    # Test the candidate code in the worktree before falling back to the host checkout.
+    candidate = worktree_root / "apps" / "orchestrator" / "src"
+    if not (candidate / "codeflow_orch").is_dir():
+        candidate = repo_root / "apps" / "orchestrator" / "src"
+    repo_src = str(candidate.resolve())
     env["PYTHONPATH"] = repo_src if not existing_pythonpath else f"{repo_src}{os.pathsep}{existing_pythonpath}"
     env["PYTHONDONTWRITEBYTECODE"] = env.get("PYTHONDONTWRITEBYTECODE", "1")
     env["CODEFLOW_LOG_SCHEMA_VERSION"] = env.get("CODEFLOW_LOG_SCHEMA_VERSION", "log_event.v2")
