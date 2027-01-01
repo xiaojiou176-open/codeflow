@@ -206,7 +206,7 @@ def apply_role_defaults(
                 violations.append("tool_permissions.mcp_tools")
             updated["mcp_tools"] = filtered
         else:
-            updated["mcp_tools"] = list(allowed_set)
+            updated["mcp_tools"] = list(allowed_set - {"grok"})
     elif role in _RESTRICTED_MCP_ROLES:
         existing = updated.get("mcp_tools")
         if isinstance(existing, list) and existing:

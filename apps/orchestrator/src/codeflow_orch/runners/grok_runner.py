@@ -18,6 +18,14 @@ def _tool_permissions(contract: dict[str, Any]) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
+def _partial_stream(value: bytes | str | None) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, str):
+        return value
+    return ""
+
+
 def _success_result(
     contract: dict[str, Any], stdout: str, stderr: str
 ) -> dict[str, Any]:
@@ -112,11 +120,21 @@ class GrokRunner:
             ",".join(tools),
         ]
         if "Write" in tools:
+            root = worktree_path.resolve()
             for path in contract["allowed_paths"]:
-                if Path(path).is_absolute() or ".." in Path(path).parts or any(c in path for c in "()\\\n"):
-                    return runner_common.failure_result(contract, "invalid Grok write path")
+                relative = Path(path)
+                if (
+                    relative.is_absolute()
+                    or ".." in relative.parts
+                    or not relative.parts
+                    or any(c in path for c in "(),{}[]*?\\\r\n")
+                    or (root / relative).resolve() != root / relative
+                ):
+                    return runner_common.failure_result(
+                        contract, "invalid Grok write path"
+                    )
                 for tool in ("Write", "Edit"):
-                    cmd.extend(["--allow", f"{tool}(./{path})"])
+                    cmd.extend(["--allow", f"{tool}(./{relative.as_posix()})"])
         timeout = min(_EXEC_TIMEOUT_SEC, contract["timeout_retry"]["timeout_sec"])
         try:
             completed = subprocess.run(
@@ -129,8 +147,8 @@ class GrokRunner:
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
-            stdout = exc.stdout if isinstance(exc.stdout, str) else ""
-            stderr = exc.stderr if isinstance(exc.stderr, str) else ""
+            stdout = _partial_stream(exc.stdout)
+            stderr = _partial_stream(exc.stderr)
             return runner_common.failure_result(
                 contract,
                 f"grok exec timeout after {timeout}s",
@@ -150,7 +168,9 @@ class GrokRunner:
                 {"stdout": stdout, "stderr": stderr},
             )
         if any(line.startswith("permission required:") for line in stderr.splitlines()):
-            return runner_common.failure_result(contract, "grok tool permission required", {"stderr": stderr})
+            return runner_common.failure_result(
+                contract, "grok tool permission required", {"stderr": stderr}
+            )
         if not stdout.strip():
             return runner_common.failure_result(
                 contract, "empty grok response", {"stderr": stderr}
