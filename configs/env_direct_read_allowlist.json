@@ -400,6 +400,12 @@
       ]
     },
     {
+      "path": "apps/orchestrator/src/codeflow_orch/runners/grok_runner.py",
+      "keys": [
+        "CODEFLOW_ALLOW_GROK_EXEC"
+      ]
+    },
+    {
       "path": "apps/orchestrator/src/codeflow_orch/runners/mcp_server_lifecycle.py",
       "keys": [
         "CODEFLOW_MCP_CLEANUP_TIMEOUT_SEC",
@@ -498,7 +504,8 @@
       "keys": [
         "CODEFLOW_MCP_CONCURRENCY_MODE",
         "CODEFLOW_MCP_CONCURRENCY_REQUIRED",
-        "CODEFLOW_NETWORK_APPROVED"
+        "CODEFLOW_NETWORK_APPROVED",
+        "CODEFLOW_RUNNER"
       ]
     },
     {
