@@ -100,7 +100,7 @@ class GrokRunner:
             "--prompt-file",
             str(prompt_path),
             "--permission-mode",
-            "acceptEdits" if "Write" in tools else "dontAsk",
+            "dontAsk",
             "--no-subagents",
             "--disable-web-search",
             "--no-memory",
@@ -111,6 +111,12 @@ class GrokRunner:
             "--tools",
             ",".join(tools),
         ]
+        if "Write" in tools:
+            for path in contract["allowed_paths"]:
+                if Path(path).is_absolute() or ".." in Path(path).parts or any(c in path for c in "()\\\n"):
+                    return runner_common.failure_result(contract, "invalid Grok write path")
+                for tool in ("Write", "Edit"):
+                    cmd.extend(["--allow", f"{tool}(./{path})"])
         timeout = min(_EXEC_TIMEOUT_SEC, contract["timeout_retry"]["timeout_sec"])
         try:
             completed = subprocess.run(
