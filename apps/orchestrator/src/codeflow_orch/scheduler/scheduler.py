@@ -31,6 +31,7 @@ from codeflow_orch.replay.replayer import ReplayRunner
 from codeflow_orch.reviewer.reviewer import Reviewer
 from codeflow_orch.temporal.manager import notify_run_started, temporal_required
 from codeflow_orch.temporal.runner import run_workflow
+from codeflow_orch.runners.grok_runner import grok_exec_enabled
 from codeflow_orch.runners.tool_runner import ToolRunner
 from codeflow_orch.store.run_store import RunStore
 from codeflow_orch.transport.codex_profile_pool import pick_profile
@@ -349,8 +350,11 @@ class Orchestrator:
                 },
             )
 
-        if mcp_only and runner_name != "agents" and not mock_mode and not allow_codex_exec:
+        exec_allowed = grok_exec_enabled() if runner_name == "grok" else allow_codex_exec
+        if mcp_only and runner_name != "agents" and not mock_mode and not exec_allowed:
             failure_reason = "mcp-only enforced: non-agents runner blocked"
+            if runner_name == "grok":
+                failure_reason = "Grok blocked: set CODEFLOW_ALLOW_GROK_EXEC=1"
             _append_run_event(
                 store,
                 run_id,

@@ -230,12 +230,12 @@
       "bytes": 3855
     },
     "task_contract.schema.json": {
-      "sha256": "c072f91026f8c3486e7884572046a81c810e7d8f0bc271e3551cb0f22ba9fd7e",
-      "bytes": 17678
+      "sha256": "c605e8b711ae4652ce46b446dbaab7909878962e03f88e57094deaec3a1a75d6",
+      "bytes": 17703
     },
     "task_contract.v1.json": {
-      "sha256": "12b119cfcdcef31bc7b67d14deb0c32707708ace9cbc23e027eca2a2ac1eea21",
-      "bytes": 17674
+      "sha256": "8b9113692849a34216df244ffc3380dc3b0960a4fe6a1d41130ff3f346a24495",
+      "bytes": 17699
     },
     "task_pack_manifest.schema.json": {
       "sha256": "1b2926de75d801b27d847f4c237b57de3f682a79649d691c5e2d30a6d437cdc0",

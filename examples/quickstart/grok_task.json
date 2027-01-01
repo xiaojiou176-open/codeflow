@@ -1,0 +1,72 @@
+{
+  "task_id": "quickstart_grok_hello",
+  "owner_agent": {
+    "role": "WORKER",
+    "agent_id": "agent-1",
+    "codex_thread_id": ""
+  },
+  "assigned_agent": {
+    "role": "WORKER",
+    "agent_id": "agent-1",
+    "codex_thread_id": ""
+  },
+  "inputs": {
+    "spec": "Create docs/demo/hello.txt with exactly the text hello from grok and one LF newline. Only write that file. Use the Write tool. Report what you wrote.",
+    "artifacts": []
+  },
+  "required_outputs": [
+    {
+      "name": "docs/demo/hello.txt",
+      "type": "file",
+      "acceptance": "matches examples/quickstart/grok.expected byte for byte"
+    }
+  ],
+  "allowed_paths": [
+    "docs/demo/hello.txt"
+  ],
+  "forbidden_actions": [
+    "rm -rf",
+    "git push"
+  ],
+  "acceptance_tests": [
+    {
+      "name": "hello-from-grok",
+      "cmd": "git diff --no-index --exit-code --no-ext-diff --no-textconv -- examples/quickstart/grok.expected docs/demo/hello.txt",
+      "must_pass": true
+    }
+  ],
+  "tool_permissions": {
+    "filesystem": "workspace-write",
+    "shell": "never",
+    "network": "deny",
+    "mcp_tools": [
+      "grok"
+    ]
+  },
+  "timeout_retry": {
+    "timeout_sec": 600,
+    "max_retries": 0,
+    "retry_backoff_sec": 1
+  },
+  "rollback": {
+    "strategy": "worktree_drop",
+    "baseline_ref": "HEAD"
+  },
+  "evidence_links": [],
+  "log_refs": {
+    "run_id": "",
+    "paths": {
+      "codex_jsonl": "",
+      "codex_transcript": "",
+      "git_diff": "",
+      "tests_log": "",
+      "trace_id": ""
+    }
+  },
+  "mcp_tool_set": [
+    "01-filesystem"
+  ],
+  "runtime_options": {
+    "runner": "grok"
+  }
+}
