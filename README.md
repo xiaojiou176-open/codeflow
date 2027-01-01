@@ -49,6 +49,10 @@ CodeFlow calls `codex exec` inside the worktree. An earlier version of this exam
 
 To write your own task, copy `examples/quickstart/codex_task.json` and change `inputs.spec` (what to do), `allowed_paths`, `required_outputs` and `acceptance_tests`. If you change the expected content, update the reference file or replace the comparison command. A test command has to be on the list in `policies/command_allowlist.json`. It runs in the new worktree, so files git doesn't track, such as `node_modules`, aren't there.
 
+## Run it with Grok
+
+Set `runtime_options.runner` to `grok` to send the task instructions to the local Grok CLI in the worktree.
+
 ## What CodeFlow checks
 
 - Before running tests, CodeFlow checks the paths in the Git diff and the untracked files it collects against `allowed_paths`. Git-ignored untracked files and some internal files are excluded.

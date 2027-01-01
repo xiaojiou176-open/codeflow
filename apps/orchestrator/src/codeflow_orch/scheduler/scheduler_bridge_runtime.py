@@ -214,10 +214,10 @@ def scoped_revert(worktree: Path, paths: list[str]) -> dict[str, Any]:
     return rollback_pipeline.scoped_revert(worktree, paths)
 
 
-_SUPPORTED_RUNTIME_OPTION_RUNNERS = {"agents", "app-server", "app_server", "codex", "claude"}
-_ADAPTER_RUNTIME_RUNNERS = {"codex", "claude"}
+_SUPPORTED_RUNTIME_OPTION_RUNNERS = {"agents", "app-server", "app_server", "codex", "claude", "grok"}
+_ADAPTER_RUNTIME_RUNNERS = {"codex", "claude", "grok"}
 _RUNNER_ALIASES = {"app_server": "app-server"}
-_SUPPORTED_RUNNERS_TEXT = "agents, app-server/app_server, codex, claude"
+_SUPPORTED_RUNNERS_TEXT = "agents, app-server/app_server, codex, claude, grok"
 
 
 def _normalize_runner_name(raw_runner: Any, default: str) -> str:
