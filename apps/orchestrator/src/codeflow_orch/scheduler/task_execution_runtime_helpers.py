@@ -107,16 +107,17 @@ def run_runner_fix_review_flow_runtime(
             },
         },
     )
-    codex_policy = codex_shell_policy_fn(contract)
-    store.append_event(
-        run_id,
-        {
-            "level": "INFO",
-            "event": "NETWORK_POLICY_CODEX_BLOCKED" if codex_policy["overridden"] else "NETWORK_POLICY_CODEX_ALLOW",
-            "run_id": run_id,
-            "meta": codex_policy,
-        },
-    )
+    if runner_name != "grok":
+        codex_policy = codex_shell_policy_fn(contract)
+        store.append_event(
+            run_id,
+            {
+                "level": "INFO",
+                "event": "NETWORK_POLICY_CODEX_BLOCKED" if codex_policy["overridden"] else "NETWORK_POLICY_CODEX_ALLOW",
+                "run_id": run_id,
+                "meta": codex_policy,
+            },
+        )
     report_validator = ContractValidator(schema_root=schema_root_fn())
     max_retries = max_retries_fn(contract)
     current_contract = dict(contract)

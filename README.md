@@ -1,8 +1,8 @@
 # CodeFlow
 
-CodeFlow runs Codex in a separate Git worktree.
+CodeFlow runs Codex in a separate Git worktree. You can also [run a task with Grok Build](#run-it-with-grok) in its own worktree.
 
-A task file tells Codex what to do and lists the paths it may change and the tests to run. After a successful run, review the branch, patch, test output and logs.
+A task file tells the agent what to do and lists the paths it may change and the tests to run. After a successful run, review the branch, patch, test output and logs.
 
 CodeFlow is for individual developers and small teams already using coding agents.
 
@@ -49,6 +49,18 @@ CodeFlow calls `codex exec` inside the worktree. An earlier version of this exam
 
 To write your own task, copy `examples/quickstart/codex_task.json` and change `inputs.spec` (what to do), `allowed_paths`, `required_outputs` and `acceptance_tests`. If you change the expected content, update the reference file or replace the comparison command. A test command has to be on the list in `policies/command_allowlist.json`. It runs in the new worktree, so files git doesn't track, such as `node_modules`, aren't there.
 
+## Run it with Grok
+
+Install the Grok Build CLI and sign in. Check that `grok` is on your PATH. This example uses your Grok account and quota.
+
+```bash
+CODEFLOW_ALLOW_GROK_EXEC=1 bash scripts/run_orchestrator_cli.sh run examples/quickstart/grok_task.json --follow
+```
+
+The [task file](examples/quickstart/grok_task.json) selects `runtime_options.runner = "grok"` and lists `grok` in `tool_permissions.mcp_tools`. Grok writes one file. CodeFlow compares it byte for byte with [the expected output](examples/quickstart/grok.expected).
+
+The runner uses Grok CLI tool permissions. It disables shell commands, web search, MCP tools and subagents. For workspace writes it requests Edit and Write access to the listed files. CodeFlow checks the resulting diff before running the acceptance tests. Use a trusted checkout and review the task file before enabling execution.
+
 ## What CodeFlow checks
 
 - Before running tests, CodeFlow checks the paths in the Git diff and the untracked files it collects against `allowed_paths`. Git-ignored untracked files and some internal files are excluded.
@@ -94,7 +106,7 @@ The dashboard server adds the API token. By default the proxy allows only reques
 
 ## Your data
 
-By default, CodeFlow stores run records locally under `.runtime-cache/`. With the Codex runner, your task and code go to OpenAI.
+By default, CodeFlow stores run records locally under `.runtime-cache/`. With the Codex runner, your task and code go to OpenAI. The Grok runner sends task instructions and code read by the CLI to xAI.
 
 The CLI scripts read `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` from your shell profile when they aren't set. `CODEFLOW_DISABLE_ZSH_ENV_FALLBACK=1` turns that off.
 
@@ -106,7 +118,7 @@ The CLI scripts read `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` 
 - `policies/`, `schemas/`, `contracts/`: rules, JSON schemas and example task files
 - `examples/`: the quickstart task files and configs for coding agents
 
-There are other runners in `apps/orchestrator/src/codeflow_orch/runners/` that call models with your own API key. This page only covers Codex and the mock runner.
+There are other runners in `apps/orchestrator/src/codeflow_orch/runners/` that call models with your own API key. This page covers Codex, Grok and the mock runner.
 
 The words used here are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
 

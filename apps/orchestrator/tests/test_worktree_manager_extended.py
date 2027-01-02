@@ -18,13 +18,19 @@ def _init_repo(repo: Path) -> str:
     return sha
 
 
-def test_worktree_manager_create_and_remove(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("linked", [False, True])
+def test_worktree_manager_create_and_remove(tmp_path: Path, monkeypatch, linked: bool) -> None:
     repo = tmp_path / "repo"
     baseline = _init_repo(repo)
 
     worktree_root = tmp_path / "worktrees"
     monkeypatch.setenv("CODEFLOW_WORKTREE_ROOT", str(worktree_root))
-    monkeypatch.chdir(repo)
+    if linked:
+        checkout = tmp_path / "linked"
+        subprocess.run(["git", "worktree", "add", "--detach", str(checkout)], cwd=repo, check=True)
+        monkeypatch.chdir(checkout)
+    else:
+        monkeypatch.chdir(repo)
 
     worktree_path = worktree_manager.create_worktree("run-1", "task-1", baseline)
     assert worktree_path.exists()

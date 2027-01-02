@@ -212,7 +212,9 @@ def run_preflight_pipeline(
                 },
             )
             return finish(False)
-    requested_tools: list[str] = ["codex"]
+    options = contract.get("runtime_options") or {}
+    runner = str(options.get("runner") or os.getenv("CODEFLOW_RUNNER", "")).strip().lower()
+    requested_tools: list[str] = ["grok" if runner == "grok" else "codex"]
     if state.search_request:
         requested_tools.append("search")
     if state.browser_request:
@@ -472,11 +474,14 @@ def run_preflight_pipeline(
         rebuild_policy_gate()
         return finish(False)
     cmd_label = "codex exec"
-    if isinstance(assigned_agent.get("codex_thread_id"), str) and assigned_agent.get("codex_thread_id", "").strip():
+    if runner == "grok":
+        cmd_label = "grok --cwd"
+    elif isinstance(assigned_agent.get("codex_thread_id"), str) and assigned_agent.get("codex_thread_id", "").strip():
         cmd_label = "codex exec resume"
     state.tool_gate = ops.validate_command(
         cmd_label,
         ops.forbidden_actions(contract),
+        **({"runner_launch": True} if runner == "grok" else {}),
         network_policy=network_policy,
         policy_pack=contract.get("policy_pack", ""),
         repo_root=repo_root,

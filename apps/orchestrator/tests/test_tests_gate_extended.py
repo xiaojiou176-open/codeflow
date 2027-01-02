@@ -374,3 +374,18 @@ def test_tests_gate_coerces_string_must_pass_false(tmp_path: Path, monkeypatch) 
 
     assert result["ok"] is False
     assert result["reason"] == "missing must_pass acceptance test"
+
+
+def test_acceptance_imports_candidate_from_worktree(tmp_path: Path) -> None:
+    package = tmp_path / "apps/orchestrator/src/codeflow_orch"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("candidate = True\n", encoding="utf-8")
+    (tmp_path / "test_candidate.py").write_text(
+        "import codeflow_orch\n\ndef test_candidate():\n    assert codeflow_orch.candidate\n",
+        encoding="utf-8",
+    )
+    policy = Path("policies/command_allowlist.json")
+    (tmp_path / policy).parent.mkdir()
+    (tmp_path / policy).write_bytes((Path(__file__).resolve().parents[3] / policy).read_bytes())
+    result = tests_gate.run_acceptance_tests(tmp_path, ["python -m pytest test_candidate.py -q"])
+    assert result["ok"], result

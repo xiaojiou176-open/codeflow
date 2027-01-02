@@ -2,6 +2,7 @@
   "installed": [
     "01-filesystem",
     "codex",
+    "grok",
     "git",
     "python",
     "node",
@@ -17,6 +18,7 @@
   "integrated": [
     "01-filesystem",
     "codex",
+    "grok",
     "search",
     "browser",
     "tampermonkey",

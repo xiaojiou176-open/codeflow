@@ -7,6 +7,7 @@ from typing import Any, Protocol
 
 from codeflow_orch.runners.agents_runner import AgentsRunner
 from codeflow_orch.runners.codex_runner import CodexRunner
+from codeflow_orch.runners.grok_runner import GrokRunner
 from codeflow_orch.store.run_store import RunStore
 
 ContractDict = dict[str, Any]
@@ -125,6 +126,28 @@ class CodexExecutionAdapter(BaseExecutionAdapter):
         return self._runner.run_contract(contract, worktree_path, schema_path, mock_mode=mock_mode)
 
 
+class GrokExecutionAdapter(BaseExecutionAdapter):
+    name = "grok"
+
+    def __init__(self, run_store: RunStore) -> None:
+        self._runner = GrokRunner(run_store)
+
+    def supports(self, *, runner_name: str | None = None, provider: str | None = None) -> bool:
+        del provider
+        runner = str(runner_name or "").strip().lower()
+        return runner == "grok"
+
+    def run_contract(
+        self,
+        contract: ContractDict,
+        worktree_path: Path,
+        schema_path: Path,
+        *,
+        mock_mode: bool = False,
+    ) -> TaskResult:
+        return self._runner.run_contract(contract, worktree_path, schema_path, mock_mode=mock_mode)
+
+
 class ClaudeExecutionAdapter(BaseExecutionAdapter):
     name = "claude"
     _FORCED_PROVIDER = "anthropic"
@@ -171,6 +194,9 @@ def build_execution_adapter(
 ) -> BaseExecutionAdapter:
     normalized_runner = str(runner_name or "").strip().lower()
     normalized_provider = str(provider or "").strip().lower()
+
+    if normalized_runner == "grok":
+        return GrokExecutionAdapter(run_store)
 
     if normalized_runner == "codex" or normalized_provider == "codex":
         return CodexExecutionAdapter(run_store)

@@ -34,7 +34,7 @@ ROLE_CONFIG_FIELD_MODES = {
     "workflow_case_read_model": "derived-read-only",
     "execution_authority": "authority-source",
 }
-_SUPPORTED_RUNTIME_OPTION_RUNNERS = {"agents", "app-server", "app_server", "codex", "claude"}
+_SUPPORTED_RUNTIME_OPTION_RUNNERS = {"agents", "app-server", "app_server", "codex", "claude", "grok"}
 
 
 def resolve_role_config_registry_path(repo_root: Path | None = None) -> Path:

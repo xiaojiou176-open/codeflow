@@ -2,6 +2,7 @@
   "version": "v1",
   "allow": [
     {"exec": "codex", "argv_prefixes": [["codex", "exec"], ["codex", "exec", "resume"]]},
+    {"exec": "grok", "runner_only": true, "argv_prefixes": [["grok", "--cwd"]]},
     {"exec": "git", "argv_prefixes": [["git"]]},
     {"exec": "echo", "argv_prefixes": [["echo"]]},
     {"exec": "bootstrap.sh", "argv_prefixes": [["scripts/bootstrap.sh"], ["./scripts/bootstrap.sh"]]},

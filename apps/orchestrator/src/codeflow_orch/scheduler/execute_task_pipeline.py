@@ -326,7 +326,7 @@ def run_execution_pipeline(
         return state
 
     entry = find_registry_entry_fn(registry or {}, assigned_agent)
-    if not mock_mode:
+    if not mock_mode and runner_name != "grok":
         codex_home, codex_error = resolve_codex_home_fn(entry, repo_root)
         if codex_error:
             state.failure_reason = codex_error

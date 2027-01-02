@@ -196,6 +196,7 @@
         "mcp_tools": [
           "01-filesystem",
           "codex",
+          "grok",
           "sampling",
           "aider",
           "continue",

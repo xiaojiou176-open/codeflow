@@ -252,6 +252,8 @@ def validate_command(
     network_policy: str | None = None,
     policy_pack: str | None = None,
     repo_root: Path | None = None,
+    *,
+    runner_launch: bool = False,
 ) -> dict:
     tokens = _split_command(command)
     if not tokens:
@@ -346,6 +348,8 @@ def validate_command(
             "reason": error,
         }
 
+    if not runner_launch:
+        allowlist = [rule for rule in allowlist if not rule.get("runner_only")]
     if binary and not _match_allowlist(tokens, binary, allowlist):
         return {
             "ok": False,

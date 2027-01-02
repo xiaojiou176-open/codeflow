@@ -499,9 +499,10 @@
             "app-server",
             "app_server",
             "codex",
-            "claude"
+            "claude",
+            "grok"
           ],
-          "description": "可选运行器覆盖（agents/app-server/codex/claude）"
+          "description": "可选运行器覆盖（agents/app-server/codex/claude/grok）"
         },
         "provider": {
           "type": "string",
